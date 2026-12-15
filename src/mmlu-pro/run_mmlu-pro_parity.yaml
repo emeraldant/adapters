@@ -1,0 +1,25 @@
+# Parity configuration recorded in parity_experiment.json.
+# Generate the parity subset first:
+#   cd src/mmlu-pro && uv run mmlu-pro --split parity --output-dir ../../datasets/mmlu-pro-parity
+# Then run from the adapters repository root with the parity agent on PYTHONPATH:
+#   PYTHONPATH="$PWD/src/mmlu-pro:$PWD/src/mmlu-pro/src" harbor run -c src/mmlu-pro/run_mmlu-pro_parity.yaml
+# OPENAI_API_KEY must hold a key for the OpenAI-compatible endpoint in api_base.
+schema_version: 2
+jobs_dir: jobs
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 8
+quiet: false
+environment:
+  type: docker
+  # type: daytona
+  force_build: true
+  delete: true
+agents:
+  - import_path: mmlu_pro_parity_agent:MMLUProLLMAgent
+    model_name: deepseek/deepseek-v4.1-flash-1017
+    kwargs:
+      api_base: https://openrouter.ai/api/v1
+      max_tokens: 32768
+datasets:
+  - path: datasets/mmlu-pro-parity

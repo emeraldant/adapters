@@ -1,0 +1,40 @@
+[
+  {
+    "adapter_name": "mmlu-pro",
+    "adapter_builders": [
+      "Rohit Lakshman (40897758+emeraldant@users.noreply.github.com)"
+    ],
+    "original_benchmark": [
+      {
+        "split": "test",
+        "size": 12032,
+        "harness": "llm",
+        "supported_agents": [
+          "None"
+        ],
+        "adaptable": true,
+        "notes": "MMLU-Pro test split: 12,032 multiple-choice questions with up to 10 options in 14 categories. The 70-question validation split is the source of upstream's 5-shot chain-of-thought examples and is not adapted as tasks."
+      }
+    ],
+    "harbor_adapter": [
+      {
+        "split": "test",
+        "adapted_benchmark_size": 12032,
+        "parity_benchmark_size": 420,
+        "parity_sampling_rate": 0.0349,
+        "registry_benchmark_size": 12032,
+        "added_agents": [
+          "mmlu-pro-llm@1.0.0"
+        ],
+        "parity_matching_agents": [
+          "mmlu-pro-llm@1.0.0+deepseek/deepseek-v4.1-flash-1017"
+        ],
+        "parity_unmatching_agents": [
+          "None"
+        ],
+        "parity_costs": "$1",
+        "notes": "One task per test question. The agent writes one letter to /app/answer.txt; reward is 1 for the correct letter and 0 otherwise, so the mean reward is MMLU-Pro accuracy. The task instruction is zero-shot: upstream's 5-shot chain-of-thought examples are not part of it and are used only by the parity agent. Data is pinned to TIGER-Lab/MMLU-Pro revision b189ec765aa7ed75c8acfea42df31fdae71f97be; the answer extraction used as a fallback by the verifier is from upstream commit f418b116db00b065c2aea046518d8fcf74d39872."
+      }
+    ]
+  }
+]
