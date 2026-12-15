@@ -1,216 +1,180 @@
 ## IFBench → Harbor Adapter
 
-**Notice:**
-1. This is the template file for harbor adapter README. Please follow this structure and fill the contents and/or replace parts if necessary. If a prior version of the adapter code and README exists (i.e., under the `terminal-bench` repo), you could reuse some sections, but make sure they align with the new requirements and commands.
-2. Make sure your default task preparation dir is `datasets/ifbench` instead of other default paths like `tasks/ifbench`. If the prior version is using a different path, please update it accordingly.
-3. Read and understand our tutorial before you go — [agent version](https://www.harborframework.com/docs/datasets/adapters) or [human version](https://www.harborframework.com/docs/datasets/adapters-human).
-
 ## Overview
 
-Describe at a high level what IFBench evaluates. Include:
-- Task types, domains, languages, dataset size/splits
-- Provenance (paper/repo), licensing notes, known constraints
-- Any differences from similarly named benchmarks
-- Explicitly state how many tasks are in this adapter and how that number is derived from the source benchmark
-- Briefly mention the main modifications for adaptation (e.g., prompt changes for agents vs. LLMs, excluded tasks and reasons)
+IFBench tests whether a model follows precise, checkable output constraints, such as word counts, formatting rules, keyword placement and structure. This adapter turns the single-turn IFBench test set into Harbor tasks.
+
+- Source: [allenai/IFBench](https://github.com/allenai/IFBench), pinned to commit `36e538d6c7fd293a810c662db36f2e359f87855d`. Code is Apache-2.0, data is ODC-BY-1.0.
+- Size: 299 tasks, one per prompt, out of 300 upstream prompts. Task ids run from `ifbench__000` to `ifbench__299` with `ifbench__105` missing; Harbor task names are `allenai/ifbench__NNN`.
+- Excluded: prompt 105. Its two constraints contradict each other (answer with exactly "I know" or "I don't know", and put every word on its own line), so no response passes strict scoring.
+- Not adapted: the two-turn variant (`allenai/IFBench_multi-turn`).
+- Change from upstream: the prompt is wrapped in a short instruction that tells the agent to write its reply to `/app/response.txt`. The reply is scored inside the task container by the upstream checker functions.
 
 ## What is IFBench?
 
-Write a short paragraph explaining the original benchmark, goals, and audience. Link to the paper and/or site. Clarify scoring/metrics used in the original.
+IFBench ([Pyatkin et al., "Generalizing Verifiable Instruction Following"](https://arxiv.org/abs/2507.02833), NeurIPS 2025 Datasets and Benchmarks) is a set of 300 prompts with 58 constraint types that do not appear in IFEval. Each constraint has a Python checker in the `ifbench` package. The upstream harness makes one chat completion per prompt (`generate_responses.py`) and then scores the text (`run_eval.py`).
+
+There are two criteria. Strict scores the response as written. Loose also tries seven variants of it (first line removed, last line removed, both removed, each with and without `*` stripped) and accepts the response if any variant passes. The paper reports prompt-level loose accuracy: the share of prompts where every instruction is followed under the loose criterion. That is the Harbor reward.
 
 ## Adapter Features
 
-Bullet the notable features your adapter implements. Examples to tailor/remove:
-- Automatic repo/data management (clone, cache, cleanup)
-- Comprehensive task generation (schema extraction, solution validation, id mapping)
-- Dockerized environments; language/toolchain support
-- Evaluation specifics (pytest, judge, diff checks, speedups, resource limits)
-- Prompt adaptations vs. the original harness (if any)
+- Downloads `IFBench_test.jsonl` from the pinned commit and caches it in `~/.cache/harbor-ifbench/<commit>/`. `--data-file` reads a local copy instead. The file is checked to hold 300 examples before prompt 105 is removed.
+- Each task has its own `tests/task_data.json` with the prompt, the instruction ids and their arguments.
+- `tests/verify.py` applies the strict and loose logic from upstream `evaluation_lib.py` and calls the upstream checkers from the installed `ifbench` package. It writes 1 or 0 to `/logs/verifier/reward.txt` and per-instruction strict and loose results to `/logs/verifier/ifbench_result.json`.
+- A checker that raises on a response counts as not followed. A missing response file scores 0. If the verifier itself fails, it exits non-zero and writes no reward.
+- The response file is read as raw bytes, so line endings reach the checkers unchanged.
+- Environment: `python:3.12-slim` with a virtualenv at `/opt/ifbench-verifier` that holds `ifbench` at the pinned commit and the NLTK data the checkers need, so the verifier needs no network.
+- Oracle: upstream has no reference answers. `oracle_responses.jsonl` holds one answer per task that passes the upstream checkers. 292 were written by an LLM (Claude Sonnet 5.5) in a generate-and-check loop and 7 were written separately (keys 43, 144, 184, 231, 232, 270, 297).
+- Parity agent: `ifbench_parity_agent.py` (`ifbench-llm`) takes the prompt out of `instruction.md`, makes the same single chat-completion request as upstream `generate_responses.py`, and writes the returned text to `/app/response.txt`. It takes `api_base`, `temperature`, `max_tokens` and `seed`.
 
 ## Generated Task Structure
 
-Show the on-disk layout produced by this adapter. Replace or extend as needed:
 ```
 ifbench/
-├── {task_id}/
-│   ├── task.toml                 # Task configuration
-│   ├── instruction.md            # Task instructions for the agent
-│   ├── environment/              # Container definition
-│   │   └── Dockerfile
-│   ├── solution/                 # Oracle/golden solution (optional if original benchmark doesn't have one)
-│   │   └── solve.sh
-│   └── tests/                    # Test assets and scripts
-│       └── test.sh               # Test execution script
+└── ifbench__007/
+    ├── task.toml
+    ├── instruction.md
+    ├── environment/
+    │   └── Dockerfile
+    ├── solution/
+    │   ├── solve.sh
+    │   └── response.txt
+    └── tests/
+        ├── test.sh
+        ├── verify.py
+        └── task_data.json
 ```
 
-And make sure your adapter code has a task-template directory that includes these files, even if they are empty or dummy. The adapter reads from the `task-template/` directory to replace/add contents and generate task directories correspondingly.
+The adapter directory:
 
-The adapter is scaffolded as a Python package via `uv init --package`. A typical adapter code directory looks as follows:
 ```
-adapters/ifbench/
+src/ifbench/
 ├── README.md
 ├── adapter_metadata.json
 ├── parity_experiment.json
 ├── pyproject.toml
+├── uv.lock
+├── run_ifbench.yaml             # oracle by default
+├── run_ifbench_parity.yaml      # parity agent and model settings
+├── ifbench_parity_agent.py      # single-call agent used for parity
+├── parity/
+│   ├── run_original.sh          # original side: unmodified upstream scripts
+│   └── aggregate.py             # per-run scores, mean ± sample SEM, range overlap
 └── src/ifbench/
     ├── __init__.py
     ├── adapter.py
     ├── main.py
+    ├── oracle_responses.jsonl
     └── task-template/
-        ├── task.toml
-        ├── instruction.md
-        ├── environment/
-        │   └── Dockerfile
-        ├── solution/
-        │   └── solve.sh
-        └── tests/
-            └── test.sh
 ```
 
-> **Note:** `adapter.py` should define a `<Benchmark>Adapter` class with a `run()` method if possible; `main.py` constructs the adapter and calls `run()` through the standard CLI flags.
-
-
 ## Run Evaluation / Harness
-Harbor Registry & Datasets makes running adapter evaluation easy and flexible.
 
 ### Running with Datasets Registry
 
- Simply run
+Once the dataset is published:
 
 ```bash
-# Use oracle agent (reference solution)
-uv run harbor run -d ifbench
-
-# Use your specified agent and model
-uv run harbor run -d ifbench -a <agent_name> -m "<model_name>"
+harbor run -d allenai/ifbench -a <agent> -m <model>
+harbor run -t allenai/ifbench__007 -a <agent> -m <model>
 ```
-from the harbor root to evaluate on the entire dataset.
 
-> [For adapter creators]: You will need to (1) upload the prepared task directories to https://github.com/laude-institute/harbor-datasets (2) Add your dataset entries to [registry.json](../../../registry.json) following a similar format as others. Only after all the PRs are merged, can you run the above scripts (otherwise the datasets are not yet registered). At development time, use the scripts below to run experiments.
-
-However, if you choose to prepare the task directories locally and/or with custom versions/subsets for evaluation, you may either use `harbor run` or `harbor trial`. Instructions for using the adapter code to prepare task directories are provided in the [Usage](#usage-create-task-directories) session.
+The registry dataset holds all 299 tasks. Parity also ran on all 299, so there is no separate parity subset.
 
 ### Using Job Configurations
-The example configuration file(s) for the adapter is provided under `harbor/adapters/ifbench`. You may either use `-c path/to/configuration.yaml` or `-p path/to/dataset` to run evaluation on the entire benchmark after preparing the task directories locally.
 
-> [For adapter creators]: Please specify the file(s), e.g., `run_ifbench.yaml`, `run_ifbench-python.yaml` for subsets/versions. Examples of config yaml can be seen from [harbor/examples/configs](../../../examples/configs/).
+From the adapters repository root, after generating the tasks:
 
 ```bash
-# From the repository root
-# Run a job with the default adapter configuration
-uv run harbor run -c adapters/ifbench/run_ifbench.yaml -a <agent_name> -m "<model_name>"
-
-# Or run a job without configuration yaml but instead with locally prepared dataset path
-uv run harbor run -p datasets/ifbench -a <agent_name> -m "<model_name>"
-
-# Resume a previously started job
-uv run harbor job resume -p /path/to/jobs/directory
+harbor run -c src/ifbench/run_ifbench.yaml                 # oracle
+harbor run -p datasets/ifbench -a <agent> -m <model>
 ```
-
-Results are saved in the `jobs/` directory by default (configurable via `jobs_dir` in the YAML config).
 
 ### Running Individual Trial
 
-For quick testing or debugging a single task:
-
 ```bash
-# Run a single task with oracle (pre-written solution)
-uv run harbor trial start -p datasets/ifbench/<task_id>
-
-# Run a single task with a specific agent and model
-uv run harbor trial start -p datasets/ifbench/<task_id> -a <agent_name> -m "<model_name>"
+harbor trial start -p datasets/ifbench/ifbench__007 -a <agent> -m <model>
 ```
-
-Trial outputs are saved in the `trials/` directory by default (configurable via `--trials-dir`).
-
 
 ## Usage: Create Task Directories
 
 ```bash
-cd adapters/ifbench
+cd src/ifbench
 uv run ifbench --output-dir ../../datasets/ifbench
 ```
 
-Available flags:
-- `--output-dir` — Directory to write generated tasks (defaults to `datasets/ifbench` at the repo root)
-- `--limit` — Generate only the first N tasks
-- `--overwrite` — Overwrite existing tasks
-- `--task-ids` — Only generate specific task IDs
-
-Tasks are written to `datasets/ifbench/` with one directory per task. Each task follows the structure shown in ["Generated Task Structure"](#generated-task-structure) above.
+Flags: `--output-dir`, `--limit N`, `--overwrite`, `--task-ids 7 042 ifbench__101`, `--split {full,parity}` (both give all 299 tasks) and `--data-file PATH`.
 
 ## Comparison with Original Benchmark (Parity)
 
-Summarize how you validated fidelity to the original benchmark. Include a small table of headline metrics and a pointer to `parity_experiment.json`. Report each score as **mean ± sample SEM**.
+| Agent | Model | Metric | Number of Runs | Dataset Size | Original Performance | Harbor Performance |
+|-------|-------|--------|----------------|--------------|----------------------|--------------------|
+| ifbench-llm@1.0.0 | deepseek/deepseek-v4.1-flash-1017 | prompt-level loose accuracy (%) | 3 | 299 (100%) | 69.90 ± 0.51 | 69.34 ± 0.97 |
 
-| Agent | Model | Metric | Number of Runs | Dataset Size | Original Benchmark Performance | Harbor Adapter Performance |
-|-------|-------|--------|------------------|--------------|------------------------------|----------------------------|
-| \<agent\>@\<agent_version\> | \<model\> | \<metric\> | \<n\> | \<size\> | \<x% ± y%\> | \<x% ± y%\> |
+Values after ± are sample SEM. Per-run scores (%): original 69.57, 70.90, 69.23; Harbor 69.57, 70.90, 67.56. The run ranges overlap.
 
-If there's a prior version parity experiment done in `terminal-bench`:
-- If your parity for Harbor is a direct comparison to the original benchmark (which we recommend if claude-4.5-haiku is easily supported), then you may only include these scores and do not need to include the `terminal-bench` parity.
-- However, if you are comparing to `terminal-bench` adapters, then please include both parity scores to show that "original <--> terminal bench adapter" and then "terminal bench adapter <--> harbor adapter".
+IFBench has no agent harness, so parity compares the unmodified upstream scripts with a Harbor agent that makes the same request. Both sides use `deepseek/deepseek-v4.1-flash-1017` through OpenRouter with temperature 0, seed 42, max_tokens 32768, a single user message, no system prompt and the model's default reasoning. The provider was not pinned.
 
-Reproduction requirements and steps (mandatory):
-- Which repo/fork and commit to use for the original benchmark; which scripts/commands to run; any env variables needed
-- Which commands to run in Harbor to reproduce adapter-side results:
-  ```bash
-  uv run harbor run -c adapters/ifbench/run_ifbench.yaml -a <agent> -m "<model>"
-  ```
-- How to interpret the results/scores; if metrics are non-trivial, briefly explain their computation
+On all 897 original-side responses, `verify.py` gives the same strict and loose result as upstream `run_eval.py`. Each reported Harbor run has 299 trials and 0 exceptions. The oracle scores 299 of 299.
+
+Original side:
+
+```bash
+export OPENAI_API_KEY=<key for the endpoint>
+src/ifbench/parity/run_original.sh out run1
+```
+
+Harbor side, from the adapters repository root:
+
+```bash
+export OPENAI_API_KEY=<key for the endpoint>
+PYTHONPATH="$PWD/src/ifbench" harbor run -c src/ifbench/run_ifbench_parity.yaml
+```
+
+Summary of both sides:
+
+```bash
+python src/ifbench/parity/aggregate.py --original out/run1 out/run2 out/run3 \
+    --harbor jobs/<job1> jobs/<job2> jobs/<job3>
+```
 
 ## Notes & Caveats
 
-Call out known limitations, failing instances, large downloads, platform caveats, time/memory constraints, or evaluation differences vs. the original benchmark.
+- `max_tokens` is 32768 on both parity sides instead of the upstream default of 4096. At 4096 the model's reasoning used the whole limit on about 40% of prompts and the answers came back empty.
+- At 32768 about 12% of prompts still reach the limit and return no answer text. Empty answers per run: original 38, 30, 35; Harbor 36, 39, 43. These include failed requests (connection resets; neither side retries): original 0, 3, 2; Harbor 0, 4, 2. Empty answers count as not followed on both sides. The limit was not raised further because upstream has a fixed 300 s request timeout.
+- Harbor runs 2 and 3 were restarted from scratch after infrastructure failures on the machine running Harbor. Those attempts were incomplete and are not reported. The full run history is in the `notes` field of `parity_experiment.json`.
+- An earlier parity set with `openai/gpt-4.1-mini` at max_tokens 4096 gave 36.90 ± 0.22 original and 36.90 ± 0.29 Harbor.
+- Prompt 105 is excluded because its constraints contradict each other.
+- The oracle answers are not from upstream. They only need to satisfy the checkers, so some read oddly. Upstream's own sample responses were not used: 3 of the 77 that were checked (keys 82, 85, 163) do not pass at the pinned commit.
+- The task asks the agent to write a file, which upstream models never do. Extra text in the file is scored as part of the response.
+- The checkers are installed in the same image the agent works in, so an agent with a shell could find and run them. The constraint arguments and the reference answer are not in the image.
+- `parity/run_original.sh` clones and installs upstream when `IFBENCH_UPSTREAM_DIR` is not set. The reported runs used an existing checkout, so that path of the script has not been run end to end.
 
 ## Installation / Prerequisites
 
-Adapters are managed as standalone uv Python packages. You can add or remove dependencies using `uv add` / `uv remove` from the adapter directory:
-
-```bash
-cd adapters/ifbench
-uv add datasets  # add a dependency
-uv remove datasets  # remove a dependency
-```
-
-List environment setup specific to this adapter (edit as needed):
-- Docker installed and running
-- Harbor installed and working (see main repository README)
-- Python environment with dependencies:
-  ```bash
-  cd adapters/ifbench
-  uv sync
-  ```
-- Dataset-specific steps (e.g., creds, downloads):
-  - API keys for agents/models (export as environment variables)
-  - Large docker images, toolchains, or dataset downloads
-  - Any benchmark-specific dependencies
+- Docker, Harbor (`uv tool install harbor`; 0.28.0 was used), `uv` and Python 3.11 or newer.
+- Network access to GitHub and PyPI when images are built.
+- For parity: an API key for an OpenAI-compatible endpoint in `OPENAI_API_KEY`.
 
 ## Troubleshooting
 
-List frequent issues and fixes (docker cleanup, timeouts, flaky tests, etc.).
+- NLTK `LookupError` in the verifier: the image was built without the NLTK data step.
+- Reward 0 with `response_found: false` in `ifbench_result.json`: the agent did not write `/app/response.txt`.
 
 ## Citation
 
-Provide BibTeX or links to cite the original benchmark (and this adapter if desired):
 ```bibtex
-@article{<key>,
-  title={<benchmark_name>: <paper title>},
-  author={<authors>},
-  year={<year>},
-  url={<paper_or_repo_url>}
+@misc{pyatkin2025generalizing,
+   title={Generalizing Verifiable Instruction Following},
+   author={Valentina Pyatkin and Saumya Malik and Victoria Graf and Hamish Ivison and Shengyi Huang and Pradeep Dasigi and Nathan Lambert and Hannaneh Hajishirzi},
+   year={2025},
+   journal={Advances in Neural Information Processing Systems},
+   volume={38}
 }
 ```
 
 ## Authors & Contributions
-This adapter is developed and maintained by [<your_name>](mailto:<your_email>) from the Harbor team.
 
-**Issues and Contributions:**
-- Submit Issues and Pull Requests to the main repository
-- Follow the project's coding style and commit guidelines
+This adapter is developed and maintained by Rohit Lakshman (40897758+emeraldant@users.noreply.github.com).
 
-## Acknowledgement
-
-If you used API keys provided via [adapters/parity_api_instructions.md](../parity_api_instructions.md) for running parity experiments, please include the following acknowledgement:
-
-> API inference compute for running parity tests is generously supported by [2077AI](https://www.2077ai.com/) (https://www.2077ai.com/).
+Issues and pull requests are welcome in the [adapters repository](https://github.com/harbor-index/adapters).
