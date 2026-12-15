@@ -1,0 +1,262 @@
+"""Adapter that converts IFBench into Harbor task directories.
+
+IFBench (Pyatkin et al., NeurIPS 2025 D&B) is a single-turn instruction-following
+benchmark: 300 prompts, each carrying one or two verifiable output constraints
+drawn from 58 out-of-distribution constraint types. Every constraint has a
+Python verification function in the upstream ``ifbench`` package.
+
+One Harbor task is generated per upstream prompt, except the prompts listed in
+``EXCLUDED_KEYS``. The agent writes its response
+to ``/app/response.txt`` and the verifier runs the unmodified upstream
+verification functions on that file.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import random
+import shutil
+import urllib.request
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+UPSTREAM_REPO = "https://github.com/allenai/IFBench"
+# Data and verifier are pinned to the same upstream commit.
+UPSTREAM_COMMIT = "36e538d6c7fd293a810c662db36f2e359f87855d"
+DATA_URL = (
+    "https://raw.githubusercontent.com/allenai/IFBench/"
+    f"{UPSTREAM_COMMIT}/data/IFBench_test.jsonl"
+)
+EXPECTED_TASK_COUNT = 300
+
+# Upstream prompts excluded from the adapted dataset, keyed by upstream ``key``.
+# Each entry is a prompt whose constraints cannot all be satisfied by any single
+# response under the upstream verification functions.
+EXCLUDED_KEYS: dict[str, str] = {
+    "105": (
+        "format:options + format:newline are contradictory: the options checker "
+        "only accepts the exact text 'I know' / 'I don't know' (words separated "
+        "by a space), while the newline checker requires every word on its own "
+        "line. No response satisfies both checkers."
+    ),
+}
+
+TASK_PREFIX = "ifbench__"
+
+# Parity experiments were run on every adapted task, so the parity split is the
+# full dataset. Set PARITY_SIZE to an integer to use a seeded subset instead.
+PARITY_SEED = 42
+PARITY_SIZE: int | None = None
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+TEMPLATE_DIR = PACKAGE_DIR / "task-template"
+ORACLE_PATH = PACKAGE_DIR / "oracle_responses.jsonl"
+DEFAULT_CACHE_DIR = Path.home() / ".cache" / "harbor-ifbench" / UPSTREAM_COMMIT
+
+
+def task_id_for(key: str) -> str:
+    """Stable, registry-safe task ID for an upstream ``key`` (``"0"``..``"299"``)."""
+    return f"{TASK_PREFIX}{int(key):03d}"
+
+
+def _normalize_task_id(raw: str) -> str:
+    """Accept ``7``, ``007`` or ``ifbench__007`` and return the canonical ID."""
+    value = raw.strip().lower()
+    if value.startswith(TASK_PREFIX):
+        value = value[len(TASK_PREFIX) :]
+    if not value.isdigit():
+        raise ValueError(f"Unrecognized task ID: {raw!r}")
+    return task_id_for(value)
+
+
+class IFBenchAdapter:
+    def __init__(
+        self,
+        output_dir: Path,
+        limit: int | None = None,
+        overwrite: bool = False,
+        task_ids: list[str] | None = None,
+        split: str = "full",
+        data_file: Path | None = None,
+        **kwargs,
+    ):
+        """
+        Args:
+            output_dir: Directory to write the generated tasks to.
+            limit: Maximum number of tasks to generate.
+            overwrite: Whether to overwrite existing task directories.
+            task_ids: Task IDs to generate (``ifbench__007``, ``007`` or ``7``).
+            split: ``"full"`` (all adapted tasks) or ``"parity"`` (the parity
+                set, which is the same tasks unless ``PARITY_SIZE`` is set).
+            data_file: Local copy of upstream ``IFBench_test.jsonl``. Downloaded
+                from the pinned upstream commit when omitted.
+        """
+        self.output_dir = Path(output_dir)
+        self.limit = limit
+        self.overwrite = overwrite
+        self.task_ids = task_ids
+        self.split = split
+        self.data_file = Path(data_file) if data_file else None
+
+    # ------------------------------------------------------------------ data
+
+    def _load_examples(self) -> list[dict]:
+        path = self.data_file or self._download_data()
+        examples = []
+        with path.open(encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    examples.append(json.loads(line))
+        keys = [example["key"] for example in examples]
+        if len(set(keys)) != len(keys):
+            raise ValueError("Upstream data contains duplicate keys")
+        if len(examples) != EXPECTED_TASK_COUNT:
+            logger.warning(
+                "Expected %d upstream examples, found %d",
+                EXPECTED_TASK_COUNT,
+                len(examples),
+            )
+        examples = [e for e in examples if str(e["key"]) not in EXCLUDED_KEYS]
+        examples.sort(key=lambda example: int(example["key"]))
+        return examples
+
+    def _download_data(self) -> Path:
+        target = DEFAULT_CACHE_DIR / "IFBench_test.jsonl"
+        if target.exists() and target.stat().st_size > 0:
+            return target
+        target.parent.mkdir(parents=True, exist_ok=True)
+        logger.info("Downloading IFBench data from %s", DATA_URL)
+        tmp = target.with_suffix(".tmp")
+        with urllib.request.urlopen(DATA_URL, timeout=60) as response:
+            tmp.write_bytes(response.read())
+        tmp.replace(target)
+        return target
+
+    @staticmethod
+    def _load_oracle_responses() -> dict[str, str]:
+        responses: dict[str, str] = {}
+        if not ORACLE_PATH.exists():
+            return responses
+        with ORACLE_PATH.open(encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    row = json.loads(line)
+                    responses[str(row["key"])] = row["response"]
+        return responses
+
+    @staticmethod
+    def parity_task_ids(examples: list[dict]) -> set[str]:
+        """Parity task IDs: every task, or a seeded sample if PARITY_SIZE is set."""
+        ids = sorted(task_id_for(example["key"]) for example in examples)
+        if PARITY_SIZE is None or len(ids) <= PARITY_SIZE:
+            return set(ids)
+        return set(random.Random(PARITY_SEED).sample(ids, PARITY_SIZE))
+
+    def _select(self, examples: list[dict]) -> list[dict]:
+        selected = examples
+        if self.split == "parity":
+            parity_ids = self.parity_task_ids(examples)
+            selected = [e for e in selected if task_id_for(e["key"]) in parity_ids]
+        if self.task_ids:
+            wanted = {_normalize_task_id(task_id) for task_id in self.task_ids}
+            known = {task_id_for(e["key"]) for e in examples}
+            unknown = sorted(wanted - known)
+            if unknown:
+                raise ValueError(f"Unknown task IDs: {', '.join(unknown)}")
+            selected = [e for e in selected if task_id_for(e["key"]) in wanted]
+        if self.limit is not None:
+            selected = selected[: max(self.limit, 0)]
+        return selected
+
+    # ------------------------------------------------------------ generation
+
+    def run(self) -> None:
+        examples = self._load_examples()
+        oracle = self._load_oracle_responses()
+        selected = self._select(examples)
+
+        missing = [e["key"] for e in selected if str(e["key"]) not in oracle]
+        if missing:
+            raise ValueError(
+                f"No oracle response for {len(missing)} task(s): "
+                f"{', '.join(missing[:10])}{' ...' if len(missing) > 10 else ''}. "
+                f"Expected them in {ORACLE_PATH.name}."
+            )
+
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        written = skipped = 0
+        for example in selected:
+            task_id = task_id_for(example["key"])
+            task_dir = self.output_dir / task_id
+            if task_dir.exists():
+                if not self.overwrite:
+                    skipped += 1
+                    continue
+                shutil.rmtree(task_dir)
+            self._write_task(task_dir, task_id, example, oracle[str(example["key"])])
+            written += 1
+        logger.info(
+            "Wrote %d task(s) to %s (%d skipped, already present)",
+            written,
+            self.output_dir,
+            skipped,
+        )
+
+    def _write_task(
+        self, task_dir: Path, task_id: str, example: dict, oracle_response: str
+    ) -> None:
+        shutil.copytree(
+            TEMPLATE_DIR,
+            task_dir,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+
+        # instruction.md: the upstream prompt, verbatim, inside a fixed wrapper.
+        instruction_path = task_dir / "instruction.md"
+        instruction = instruction_path.read_text(encoding="utf-8")
+        instruction_path.write_text(
+            instruction.replace("{{PROMPT}}", example["prompt"]), encoding="utf-8"
+        )
+
+        # task.toml
+        toml_path = task_dir / "task.toml"
+        toml_path.write_text(
+            toml_path.read_text(encoding="utf-8").replace(
+                "{task_id}", task_id[len(TASK_PREFIX) :]
+            ),
+            encoding="utf-8",
+        )
+
+        # environment/Dockerfile: pin the upstream verifier commit.
+        dockerfile_path = task_dir / "environment" / "Dockerfile"
+        dockerfile_path.write_text(
+            dockerfile_path.read_text(encoding="utf-8").replace(
+                "{{UPSTREAM_COMMIT}}", UPSTREAM_COMMIT
+            ),
+            encoding="utf-8",
+        )
+
+        # tests/task_data.json: exactly the upstream record the verifier needs.
+        task_data = {
+            "key": example["key"],
+            "prompt": example["prompt"],
+            "instruction_id_list": example["instruction_id_list"],
+            "kwargs": example["kwargs"],
+        }
+        (task_dir / "tests" / "task_data.json").write_text(
+            json.dumps(task_data, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+        # solution/response.txt: byte-exact oracle response copied by solve.sh.
+        (task_dir / "solution" / "response.txt").write_bytes(
+            oracle_response.encode("utf-8")
+        )
+
+        for script in (
+            task_dir / "solution" / "solve.sh",
+            task_dir / "tests" / "test.sh",
+        ):
+            script.chmod(0o755)

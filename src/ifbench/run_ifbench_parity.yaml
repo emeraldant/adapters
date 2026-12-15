@@ -1,0 +1,24 @@
+# Parity configuration recorded in parity_experiment.json.
+# Run from the adapters repository root with the parity agent on PYTHONPATH:
+#   PYTHONPATH="$PWD/src/ifbench" harbor run -c src/ifbench/run_ifbench_parity.yaml
+# OPENAI_API_KEY must hold a key for the OpenAI-compatible endpoint in api_base.
+schema_version: 2
+jobs_dir: jobs
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 8
+quiet: false
+environment:
+  type: docker
+  force_build: true
+  delete: true
+agents:
+  - import_path: ifbench_parity_agent:IFBenchLLMAgent
+    model_name: openai/gpt-4.1-mini
+    kwargs:
+      api_base: https://openrouter.ai/api/v1
+      temperature: 0.0
+      max_tokens: 4096
+      seed: 42
+datasets:
+  - path: datasets/ifbench

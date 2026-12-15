@@ -1,0 +1,20 @@
+[project]
+name = "harbor-ifbench-adapter"
+version = "0.1.0"
+description = "Harbor adapter for IFBench (verifiable instruction following)"
+readme = "README.md"
+authors = [
+    { name = "Rohit Lakshman" }
+]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+ifbench = "ifbench.main:main"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "ifbench"
