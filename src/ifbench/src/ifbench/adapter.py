@@ -217,7 +217,9 @@ class IFBenchAdapter:
         instruction_path = task_dir / "instruction.md"
         instruction = instruction_path.read_text(encoding="utf-8")
         instruction_path.write_text(
-            instruction.replace("{{PROMPT}}", example["prompt"]), encoding="utf-8"
+            instruction.replace("{{PROMPT}}", example["prompt"]),
+            encoding="utf-8",
+            newline="\n",
         )
 
         # task.toml
@@ -227,6 +229,7 @@ class IFBenchAdapter:
                 "{task_id}", task_id[len(TASK_PREFIX) :]
             ),
             encoding="utf-8",
+            newline="\n",
         )
 
         # environment/Dockerfile: pin the upstream verifier commit.
@@ -236,6 +239,7 @@ class IFBenchAdapter:
                 "{{UPSTREAM_COMMIT}}", UPSTREAM_COMMIT
             ),
             encoding="utf-8",
+            newline="\n",
         )
 
         # tests/task_data.json: exactly the upstream record the verifier needs.
@@ -248,6 +252,7 @@ class IFBenchAdapter:
         (task_dir / "tests" / "task_data.json").write_text(
             json.dumps(task_data, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
+            newline="\n",
         )
 
         # solution/response.txt: byte-exact oracle response copied by solve.sh.
