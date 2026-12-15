@@ -2,14 +2,16 @@
   {
     "adapter_name": "ifbench",
     "adapter_builders": [
-      "Rohit Lakshman"
+      "Rohit Lakshman (40897758+emeraldant@users.noreply.github.com)"
     ],
     "original_benchmark": [
       {
         "split": "test",
         "size": 300,
         "harness": "llm",
-        "supported_agents": null,
+        "supported_agents": [
+          "None"
+        ],
         "adaptable": true,
         "notes": "Single-turn IFBench test set (300 prompts, 58 out-of-distribution constraint types). The optional two-turn constraint-isolation variant (allenai/IFBench_multi-turn) is not adapted."
       }
@@ -25,11 +27,13 @@
           "ifbench-llm@1.0.0"
         ],
         "parity_matching_agents": [
-          "ifbench-llm@1.0.0+openai/gpt-4.1-mini"
+          "ifbench-llm@1.0.0+deepseek/deepseek-v4.1-flash-1017"
         ],
-        "parity_unmatching_agents": null,
-        "parity_costs": "$1",
-        "notes": "299 of 300 upstream prompts are adapted; prompt 105 is excluded because its two constraints cannot both pass the upstream checkers. Reward is prompt-level loose accuracy, the metric reported in the IFBench paper. Data and verifier are pinned to upstream commit 36e538d6c7fd293a810c662db36f2e359f87855d."
+        "parity_unmatching_agents": [
+          "None"
+        ],
+        "parity_costs": "$3",
+        "notes": "299 of 300 upstream prompts are adapted; prompt 105 is excluded because its two constraints contradict each other (no response passes strict scoring). Reward is prompt-level loose accuracy, the metric reported in the IFBench paper. Data and verifier are pinned to upstream commit 36e538d6c7fd293a810c662db36f2e359f87855d."
       }
     ]
   }

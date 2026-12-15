@@ -126,6 +126,10 @@ class IFBenchLLMAgent(BaseAgent):
                 {
                     "model": self.model_name,
                     "served_model": body.get("model"),
+                    "provider": body.get("provider"),
+                    "finish_reason": (body.get("choices") or [{}])[0].get(
+                        "finish_reason"
+                    ),
                     "api_base": self._api_base,
                     "temperature": self._temperature,
                     "max_tokens": self._max_tokens,
