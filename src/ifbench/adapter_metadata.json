@@ -33,7 +33,7 @@
           "None"
         ],
         "parity_costs": "$3",
-        "notes": "299 of 300 upstream prompts are adapted; prompt 105 is excluded because its two constraints contradict each other (no response passes strict scoring). Reward is prompt-level loose accuracy, the metric reported in the IFBench paper. Data and verifier are pinned to upstream commit 36e538d6c7fd293a810c662db36f2e359f87855d."
+        "notes": "299 of 300 upstream prompts are adapted; prompt 105 is excluded because its two constraints contradict each other (no response passes strict scoring). Reward is prompt-level loose accuracy, the metric reported in the IFBench paper. Data and verifier are pinned to upstream commit 36e538d6c7fd293a810c662db36f2e359f87855d. Standard agent run, separate from parity: claude-code@2.1.347 with anthropic/claude-haiku-5.5 (claude-haiku-5.5-20261007, via OpenRouter) on 50 tasks sampled with seed 42 from the 299 (parity/standard_agent_task_names.txt), one run: 38/50 prompt-level loose passes (76.0%), 0 trial errors, cost about $0.15. For that run the task image was the image built from the committed Dockerfile plus the run machine's proxy CA certificate and proxy variables, with host networking; instructions, tests and solutions were unchanged. A first attempt failed on all 50 tasks at Claude Code installation (wrong proxy port in the run image), produced no scores and is not reported."
       }
     ]
   }

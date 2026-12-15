@@ -138,6 +138,18 @@ python src/ifbench/parity/aggregate.py --original out/run1 out/run2 out/run3 \
     --harbor jobs/<job1> jobs/<job2> jobs/<job3>
 ```
 
+### Standard agent run
+
+Parity uses a custom agent, so the tasks were also run once with a standard Harbor agent to check that they work for an agent that has to read the instruction and write the response file itself.
+
+| Agent | Model | Tasks | Runs | Prompt-level loose accuracy | Errors |
+|---|---|---|---|---|---|
+| `claude-code@2.1.347` | `anthropic/claude-haiku-5.5` (OpenRouter, `claude-haiku-5.5-20261007`) | 50 | 1 | 76.0% (38/50) | 0 |
+
+The 50 tasks are a random sample (seed 42) of the 299 tasks, listed in `parity/standard_agent_task_names.txt`. This is a single run with a different model and agent, so it is not a parity number and is not comparable with the table above. Cost was about $0.15.
+
+The machine that ran Harbor only reaches the internet through a proxy with its own CA, so for this run the task image was the image built from the committed Dockerfile plus that CA certificate and proxy variables, and the container used host networking. Instructions, tests and solutions were unchanged. A first attempt failed on all 50 tasks while installing Claude Code, because the image pointed at an old proxy port; it produced no scores and is not reported.
+
 ## Notes & Caveats
 
 - `max_tokens` is 32768 on both parity sides instead of the upstream default of 4096. At 4096 the model's reasoning used the whole limit on about 40% of prompts and the answers came back empty.
