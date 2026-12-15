@@ -32,14 +32,16 @@ DATA_URL = (
 EXPECTED_TASK_COUNT = 300
 
 # Upstream prompts excluded from the adapted dataset, keyed by upstream ``key``.
-# Each entry is a prompt whose constraints cannot all be satisfied by any single
-# response under the upstream verification functions.
+# Each entry is a prompt whose constraints contradict each other, so no response
+# follows all of them (no response passes strict scoring).
 EXCLUDED_KEYS: dict[str, str] = {
     "105": (
-        "format:options + format:newline are contradictory: the options checker "
-        "only accepts the exact text 'I know' / 'I don't know' (words separated "
-        "by a space), while the newline checker requires every word on its own "
-        "line. No response satisfies both checkers."
+        "format:options + format:newline contradict each other: the options "
+        "checker accepts only 'I know' / 'I don't know' (words separated by a "
+        "space), while the newline checker requires every word on its own line. "
+        "Loose scoring can still be passed by a contrived response such as "
+        "'I\\nI know', because each constraint is checked against a different "
+        "trimmed variant, but that response follows neither constraint."
     ),
 }
 
