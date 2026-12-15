@@ -151,6 +151,18 @@ python src/mmlu-pro/parity/aggregate.py --original out/run1 out/run2 out/run3 \
     --harbor jobs/<job1> jobs/<job2> jobs/<job3>
 ```
 
+### Standard agent run
+
+Parity uses a custom agent, so the tasks were also run once with a standard Harbor agent to check that they work for an agent that has to read the instruction and write the answer file itself.
+
+| Agent | Model | Tasks | Runs | Accuracy | Errors |
+|---|---|---|---|---|---|
+| `claude-code@2.1.347` | `anthropic/claude-haiku-5.5` (OpenRouter, `claude-haiku-5.5-20261007`) | 50 | 1 | 88.0% (44/50) | 0 |
+
+The 50 tasks are a random sample (seed 42) of the 420-task parity subset, listed in `parity/standard_agent_task_names.txt`. This is a single run on the zero-shot task instruction, so it is not a parity number and is not comparable with the 5-shot table above. Cost was about $0.06.
+
+The machine that ran Harbor only reaches the internet through a proxy with its own CA, so for this run the task image was the committed Dockerfile plus that CA certificate and proxy variables, and the container used host networking. Instructions, tests and solutions were unchanged.
+
 ## Notes & Caveats
 
 - The Harbor task is zero-shot and asks for a letter in a file, while upstream's published numbers come from a 5-shot chain-of-thought prompt. Scores of a general agent on these tasks are therefore not directly comparable with the MMLU-Pro leaderboard. Parity was measured with an agent that rebuilds the upstream prompt, so it shows that the data and the scoring match upstream.
@@ -162,7 +174,6 @@ python src/mmlu-pro/parity/aggregate.py --original out/run1 out/run2 out/run3 \
 - The verifier's fallback can read a letter out of a longer answer such as "The answer is (C)", as upstream does, so an agent that writes a sentence instead of a letter can still be scored.
 - Twelve questions have options that contain line breaks; the instruction keeps them as they are.
 - The full-set oracle was run as four Harbor jobs split by task-id prefix (2,882 + 2,959 + 2,970 + 3,221 trials).
-- No run with a standard Harbor agent has been done.
 
 ## Installation / Prerequisites
 
