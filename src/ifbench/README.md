@@ -59,7 +59,8 @@ src/ifbench/
 ├── ifbench_parity_agent.py      # single-call agent used for parity
 ├── parity/
 │   ├── run_original.sh          # original side: unmodified upstream scripts
-│   └── aggregate.py             # per-run scores, mean ± sample SEM, range overlap
+│   ├── aggregate.py             # per-run scores, mean ± sample SEM, range overlap
+│   └── error_breakdown.py       # paired request failures and empty completions
 └── src/ifbench/
     ├── __init__.py
     ├── adapter.py
@@ -137,6 +138,26 @@ Summary of both sides:
 python src/ifbench/parity/aggregate.py --original out/run1 out/run2 out/run3 \
     --harbor jobs/<job1> jobs/<job2> jobs/<job3>
 ```
+
+### Request failures and empty completions
+
+Both sides store a failed request as an empty response, and the scores above count those in the denominator. The table separates them from responses that came back empty because the model reached the token limit. Runs are paired by round. It is produced by `parity/error_breakdown.py`.
+
+| Round | Request failures, original (keys) | Request failures, Harbor (keys) | Token-limit empties, original | Token-limit empties, Harbor | Pairs without a request failure | Original on those pairs | Harbor on those pairs |
+|---|---|---|---|---|---|---|---|
+| 1 | 0 | 0 | 38 | 36 | 299 | 69.57 | 69.57 |
+| 2 | 3 (91, 121, 193) | 4 (87, 111, 183, 259) | 27 | 35 | 292 | 71.23 | 71.58 |
+| 3 | 2 (38, 57) | 2 (36, 184) | 33 | 41 | 295 | 69.83 | 68.14 |
+
+With only the 11 pairs that had a request failure removed, and token-limit outcomes kept on both sides, the means are 70.21 ± 0.52 original and 69.76 ± 1.00 Harbor, and the run ranges still overlap. No failed request was scored as a pass.
+
+### Task files used for the runs
+
+The reported oracle and parity runs used the submitted task files with one extra line in each `task.toml`, `docker_image = "ifbench-sandbox:36e538d"`, so their task digests differ from the dataset manifest. The machine that ran them cannot download the GitHub archive in the Dockerfile, so the image was built once locally: same base image, `ifbench` installed from a checkout of the same pinned commit, and the same four NLTK packages copied in. The other seven files of every task are identical to the dataset.
+
+To cover the submitted files themselves, the oracle was run again on Daytona from the dataset tree with the committed Dockerfile: 299/299, and the task digest in every trial lock matches `dataset.toml`. That took two jobs: 295 passed in the first, and 4 trials whose sandbox start timed out (000, 001, 003, 009) passed when rerun. The parity runs were not repeated on these files.
+
+The standard agent run used an earlier copy of the tasks, which also differs from the dataset in `tests/verify.py`: it read the response in text mode, while the submitted verifier reads raw bytes. The two differ only for responses that contain carriage returns, and none of the 50 responses does.
 
 ### Standard agent run
 
