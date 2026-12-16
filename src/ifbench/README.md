@@ -139,17 +139,19 @@ python src/ifbench/parity/aggregate.py --original out/run1 out/run2 out/run3 \
     --harbor jobs/<job1> jobs/<job2> jobs/<job3>
 ```
 
+The parity, oracle and standard-agent result files are meant for the Hugging Face discussion in `parity_pr`. `harborframework/parity-experiments` currently rejects every push because the repository is over the 1,000,000-file limit, so until that is resolved the files are at [emeraldant/harbor-datasets, branch `parity-results`](https://github.com/emeraldant/harbor-datasets/tree/parity-results/adapters/ifbench).
+
 ### Request failures and empty completions
 
-Both sides store a failed request as an empty response, and the scores above count those in the denominator. The table separates them from responses that came back empty because the model reached the token limit. Runs are paired by round. It is produced by `parity/error_breakdown.py`.
+Both sides store a failed request as an empty response, and the scores above count those in the denominator. The table separates them from responses that came back empty without a request error. Nearly all of those ended with `finish_reason` `length` (the model reached the token limit); one Harbor response ended with `stop`. Runs are paired by round. It is produced by `parity/error_breakdown.py`.
 
-| Round | Request failures, original (keys) | Request failures, Harbor (keys) | Token-limit empties, original | Token-limit empties, Harbor | Pairs without a request failure | Original on those pairs | Harbor on those pairs |
+| Round | Request failures, original (keys) | Request failures, Harbor (keys) | Empty responses without a request error, original | Empty responses without a request error, Harbor | Pairs without a request failure | Original on those pairs | Harbor on those pairs |
 |---|---|---|---|---|---|---|---|
 | 1 | 0 | 0 | 38 | 36 | 299 | 69.57 | 69.57 |
 | 2 | 3 (91, 121, 193) | 4 (87, 111, 183, 259) | 27 | 35 | 292 | 71.23 | 71.58 |
 | 3 | 2 (38, 57) | 2 (36, 184) | 33 | 41 | 295 | 69.83 | 68.14 |
 
-With only the 11 pairs that had a request failure removed, and token-limit outcomes kept on both sides, the means are 70.21 ± 0.52 original and 69.76 ± 1.00 Harbor, and the run ranges still overlap. No failed request was scored as a pass.
+With only the 11 pairs that had a request failure removed, and the other empty responses kept on both sides, the means are 70.21 ± 0.52 original and 69.76 ± 1.00 Harbor, and the run ranges still overlap. No failed request was scored as a pass.
 
 ### Task files used for the runs
 

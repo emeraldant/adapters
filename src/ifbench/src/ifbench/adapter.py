@@ -66,8 +66,7 @@ def task_id_for(key: str) -> str:
 def _normalize_task_id(raw: str) -> str:
     """Accept ``7``, ``007`` or ``ifbench__007`` and return the canonical ID."""
     value = raw.strip().lower()
-    if value.startswith(TASK_PREFIX):
-        value = value[len(TASK_PREFIX) :]
+    value = value.removeprefix(TASK_PREFIX)
     if not value.isdigit():
         raise ValueError(f"Unrecognized task ID: {raw!r}")
     return task_id_for(value)

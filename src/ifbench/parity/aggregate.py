@@ -59,7 +59,7 @@ def _logged_errors(log: Path) -> int | None:
     """
     if not log.is_file():
         return None
-    match = re.search(r"^Errors: (\d+)", log.read_text(encoding="utf-8", errors="replace"), re.M)
+    match = re.search(r"^Errors: (\d+)", log.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
     return int(match.group(1)) if match else 0
 
 

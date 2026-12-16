@@ -7,10 +7,10 @@
 Runs are paired by position (round 1 = first original run and first Harbor
 run). For each round it reports, per side, the prompts whose request failed
 (transport error, stored as an empty response on both sides) and the prompts
-that returned no answer text without a request failure (the model reached the
-token limit). It then recomputes prompt-level loose accuracy with only the
-pairs in which either side had a request failure removed. Token-limit outcomes
-stay in on both sides.
+that returned no answer text without a request error (usually because the
+model reached the token limit). It then recomputes prompt-level loose accuracy with only the
+pairs in which either side had a request failure removed. Empty responses
+without a request error stay in on both sides.
 """
 
 from __future__ import annotations
@@ -127,13 +127,13 @@ def main() -> None:
                 "pairs": len(keys),
                 "original_request_failures": o_failed,
                 "harbor_request_failures": h_failed,
-                "original_token_limit_empty": sum(
+                "original_empty_without_request_error": sum(
                     o[k]["empty"] and not o[k]["failed"] for k in keys
                 ),
-                "harbor_token_limit_empty": sum(
+                "harbor_empty_without_request_error": sum(
                     h[k]["empty"] and not h[k]["failed"] for k in keys
                 ),
-                "both_token_limit_empty": sum(
+                "both_empty_without_request_error": sum(
                     o[k]["empty"]
                     and h[k]["empty"]
                     and not o[k]["failed"]
