@@ -59,7 +59,11 @@ def _logged_errors(log: Path) -> int | None:
     """
     if not log.is_file():
         return None
-    match = re.search(r"^Errors: (\d+)", log.read_text(encoding="utf-8", errors="replace"), re.MULTILINE)
+    match = re.search(
+        r"^Errors: (\d+)",
+        log.read_text(encoding="utf-8", errors="replace"),
+        re.MULTILINE,
+    )
     return int(match.group(1)) if match else 0
 
 
@@ -75,6 +79,7 @@ def harbor_run(job_dir: Path) -> dict:
         "strict_pass": 0,
         "empty_responses": 0,
         "exceptions": 0,
+        "invalid_trials": [],
         "api_errors": 0,
         "cost_usd": 0.0,
     }
@@ -82,13 +87,23 @@ def harbor_run(job_dir: Path) -> dict:
     finish_reasons: collections.Counter[str] = collections.Counter()
     for trial in trials:
         result_path = trial / "result.json"
-        if not result_path.is_file():
-            continue
-        result = json.loads(result_path.read_text(encoding="utf-8"))
-        summary["n"] += 1
+        result = (
+            json.loads(result_path.read_text(encoding="utf-8"))
+            if result_path.is_file()
+            else {}
+        )
         summary["exceptions"] += bool(result.get("exception_info"))
         rewards = (result.get("verifier_result") or {}).get("rewards") or {}
-        summary["loose_pass"] += rewards.get("reward") == 1.0
+        if "reward" not in rewards:
+            # No verifier result (for example RewardFileNotFoundError after a
+            # verifier failure). Not a score of 0: kept out of n and listed.
+            exception = (result.get("exception_info") or {}).get("exception_type")
+            summary["invalid_trials"].append(
+                {"trial": trial.name, "reason": exception or "no verifier reward"}
+            )
+            continue
+        summary["n"] += 1
+        summary["loose_pass"] += rewards["reward"] == 1.0
         details = trial / "verifier" / "ifbench_result.json"
         if details.is_file():
             strict = json.loads(details.read_text(encoding="utf-8"))
@@ -109,9 +124,31 @@ def harbor_run(job_dir: Path) -> dict:
     return summary
 
 
-def summarise(runs: list[dict]) -> dict:
-    scores = [round(100 * run["loose_pass"] / run["n"], 4) for run in runs]
-    out: dict = {"runs": scores}
+def summarise(runs: list[dict], expected: int) -> dict:
+    """Per-run scores over scored trials, and whether every run is complete.
+
+    A run is complete when it has ``expected`` scored prompts and no invalid
+    trial. Scores of incomplete runs are still listed, but ``complete`` is
+    false and the caller does not compute range overlap from them.
+    """
+    scores = [
+        round(100 * run["loose_pass"] / run["n"], 4) if run["n"] else None
+        for run in runs
+    ]
+    incomplete = [
+        {
+            "run": run["run"],
+            "scored": run["n"],
+            "expected": expected,
+            "invalid_trials": len(run.get("invalid_trials", [])),
+        }
+        for run in runs
+        if run["n"] != expected or run.get("invalid_trials")
+    ]
+    out: dict = {"runs": scores, "complete": not incomplete}
+    if incomplete:
+        out["incomplete_runs"] = incomplete
+        return out
     if len(scores) >= 2:
         mean = statistics.mean(scores)
         sem = statistics.stdev(scores) / len(scores) ** 0.5
@@ -123,6 +160,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--original", nargs="*", type=Path, default=[])
     parser.add_argument("--harbor", nargs="*", type=Path, default=[])
+    parser.add_argument(
+        "--expected", type=int, default=299, help="scored prompts a complete run has"
+    )
     args = parser.parse_args()
 
     report: dict = {
@@ -131,10 +171,18 @@ def main() -> None:
     }
     for side in ("original", "harbor"):
         if report[f"{side}_runs"]:
-            report[side] = summarise(report[f"{side}_runs"])
+            report[side] = summarise(report[f"{side}_runs"], args.expected)
     if "original" in report and "harbor" in report:
-        original, harbor = report["original"]["runs"], report["harbor"]["runs"]
-        report["ranges_overlap"] = max(original) >= min(harbor) and max(harbor) >= min(original)
+        if report["original"]["complete"] and report["harbor"]["complete"]:
+            original, harbor = report["original"]["runs"], report["harbor"]["runs"]
+            report["ranges_overlap"] = max(original) >= min(harbor) and max(
+                harbor
+            ) >= min(original)
+        else:
+            report["ranges_overlap"] = None
+            report["ranges_overlap_note"] = (
+                "not computed: at least one run is incomplete (see incomplete_runs)"
+            )
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 

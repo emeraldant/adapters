@@ -13,6 +13,7 @@ verification functions on that file.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import random
@@ -30,6 +31,8 @@ DATA_URL = (
     f"{UPSTREAM_COMMIT}/data/IFBench_test.jsonl"
 )
 EXPECTED_TASK_COUNT = 300
+# SHA-256 of data/IFBench_test.jsonl at UPSTREAM_COMMIT.
+DATA_SHA256 = "d2ada7da94a38cfe406351614c4e686846ed2da6d1b339db95fa5ead19554a4a"
 
 # Upstream prompts excluded from the adapted dataset, keyed by upstream ``key``.
 # Each entry is a prompt whose constraints contradict each other, so no response
@@ -105,19 +108,25 @@ class IFBenchAdapter:
 
     def _load_examples(self) -> list[dict]:
         path = self.data_file or self._download_data()
-        examples = []
-        with path.open(encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    examples.append(json.loads(line))
+        payload = path.read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        if digest != DATA_SHA256:
+            raise ValueError(
+                f"{path} is not upstream IFBench_test.jsonl at commit "
+                f"{UPSTREAM_COMMIT}: SHA-256 {digest}, expected {DATA_SHA256}"
+            )
+        examples = [
+            json.loads(line)
+            for line in payload.decode("utf-8").splitlines()
+            if line.strip()
+        ]
         keys = [example["key"] for example in examples]
         if len(set(keys)) != len(keys):
             raise ValueError("Upstream data contains duplicate keys")
         if len(examples) != EXPECTED_TASK_COUNT:
-            logger.warning(
-                "Expected %d upstream examples, found %d",
-                EXPECTED_TASK_COUNT,
-                len(examples),
+            raise ValueError(
+                f"Expected {EXPECTED_TASK_COUNT} upstream examples in {path}, "
+                f"found {len(examples)}"
             )
         examples = [e for e in examples if str(e["key"]) not in EXCLUDED_KEYS]
         examples.sort(key=lambda example: int(example["key"]))
@@ -163,12 +172,22 @@ class IFBenchAdapter:
         if self.task_ids:
             wanted = {_normalize_task_id(task_id) for task_id in self.task_ids}
             known = {task_id_for(e["key"]) for e in examples}
+            excluded = sorted(wanted & {task_id_for(key) for key in EXCLUDED_KEYS})
+            if excluded:
+                reasons = "; ".join(
+                    f"{task_id_for(key)}: {reason}"
+                    for key, reason in EXCLUDED_KEYS.items()
+                    if task_id_for(key) in excluded
+                )
+                raise ValueError(f"Task excluded from the adapted dataset. {reasons}")
             unknown = sorted(wanted - known)
             if unknown:
                 raise ValueError(f"Unknown task IDs: {', '.join(unknown)}")
             selected = [e for e in selected if task_id_for(e["key"]) in wanted]
         if self.limit is not None:
-            selected = selected[: max(self.limit, 0)]
+            if self.limit < 0:
+                raise ValueError(f"--limit must not be negative, got {self.limit}")
+            selected = selected[: self.limit]
         return selected
 
     # ------------------------------------------------------------ generation
@@ -233,8 +252,8 @@ class IFBenchAdapter:
             newline="\n",
         )
 
-        # environment/Dockerfile: pin the upstream verifier commit.
-        dockerfile_path = task_dir / "environment" / "Dockerfile"
+        # tests/Dockerfile: pin the upstream verifier commit.
+        dockerfile_path = task_dir / "tests" / "Dockerfile"
         dockerfile_path.write_text(
             dockerfile_path.read_text(encoding="utf-8").replace(
                 "{{UPSTREAM_COMMIT}}", UPSTREAM_COMMIT
