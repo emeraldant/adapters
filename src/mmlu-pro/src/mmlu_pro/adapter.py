@@ -11,6 +11,7 @@ pinned revision, so regenerating the tasks always gives the same result.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import random
@@ -33,6 +34,12 @@ DATA_URL = (
 CACHE_DIR = Path.home() / ".cache" / "harbor-mmlu-pro" / DATASET_REVISION
 
 EXPECTED_TEST_SIZE = 12032
+# SHA-256 of the parquet files at DATASET_REVISION (the LFS object ids that
+# Hugging Face lists for that revision).
+DATA_SHA256 = {
+    "test": "0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+    "validation": "139423c23722e480c807ac4a191409a710cfce4eba744c1d641cf88e730e2078",
+}
 TASK_PREFIX = "mmlu-pro__"
 LETTERS = "ABCDEFGHIJ"
 
@@ -129,6 +136,12 @@ def load_split(split: str, data_dir: Path | None = None) -> list[dict]:
     import pyarrow.parquet as pq
 
     path = data_dir / f"{split}.parquet" if data_dir else _download(split)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != DATA_SHA256[split]:
+        raise ValueError(
+            f"{path} is not the {split} split of {DATASET_REPO} at revision "
+            f"{DATASET_REVISION}: SHA-256 {digest}, expected {DATA_SHA256[split]}"
+        )
     return pq.read_table(path).to_pylist()
 
 
@@ -148,6 +161,8 @@ def _normalize_task_id(value: str) -> str:
     value = value.strip()
     if value.startswith(TASK_PREFIX):
         value = value[len(TASK_PREFIX) :]
+    if not value.isdigit():
+        raise ValueError(f"not an MMLU-Pro task id: {value!r}")
     return task_id_for(int(value))
 
 
@@ -200,6 +215,8 @@ class MMLUProAdapter:
             if missing:
                 raise ValueError(f"unknown task ids: {sorted(missing)}")
         if self.limit is not None:
+            if self.limit < 0:
+                raise ValueError(f"--limit must not be negative, got {self.limit}")
             examples = examples[: self.limit]
         return examples
 

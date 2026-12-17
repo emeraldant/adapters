@@ -8,6 +8,12 @@ An original-side run directory is what ``run_original.py`` writes
 (``results.jsonl``). A Harbor run directory is a job directory (one
 ``mmlu-pro__NNNNN__*`` directory per trial); a directory holding exactly one
 job directory is also accepted. Accuracy is reported in percent.
+
+A Harbor trial without a verifier reward (for example an environment or
+verifier error) is listed under ``invalid_trials`` and left out of ``n``, so it
+is never counted as a wrong answer. A run with fewer scored questions than
+``--expected`` (default 420, the parity subset) is reported as incomplete, and
+the range overlap is only computed when every run is complete.
 """
 
 from __future__ import annotations
@@ -54,6 +60,7 @@ def harbor_run(job_dir: Path) -> dict:
         "request_failed": 0,
         "no_letter_extracted": 0,
         "exceptions": 0,
+        "invalid_trials": [],
         "cost_usd": 0.0,
     }
     providers: collections.Counter[str] = collections.Counter()
@@ -63,9 +70,15 @@ def harbor_run(job_dir: Path) -> dict:
         if not result_path.is_file():
             continue
         result = json.loads(result_path.read_text(encoding="utf-8"))
-        summary["n"] += 1
         summary["exceptions"] += bool(result.get("exception_info"))
         rewards = (result.get("verifier_result") or {}).get("rewards") or {}
+        if rewards.get("reward") is None:
+            exception = result.get("exception_info") or {}
+            summary["invalid_trials"].append(
+                {"trial": trial.name, "exception": exception.get("exception_type")}
+            )
+            continue
+        summary["n"] += 1
         summary["correct"] += rewards.get("reward") == 1.0
         call = trial / "agent" / "mmlu_pro_llm_call.json"
         if call.is_file():
@@ -83,9 +96,10 @@ def harbor_run(job_dir: Path) -> dict:
     return summary
 
 
-def summarise(runs: list[dict]) -> dict:
-    scores = [round(100 * run["correct"] / run["n"], 4) for run in runs]
-    out: dict = {"runs": scores}
+def summarise(runs: list[dict], expected: int) -> dict:
+    scores = [round(100 * run["correct"] / run["n"], 4) if run["n"] else 0.0 for run in runs]
+    incomplete = [run["run"] for run in runs if run["n"] != expected]
+    out: dict = {"runs": scores, "complete": not incomplete, "incomplete_runs": incomplete}
     if len(scores) >= 2:
         mean = statistics.mean(scores)
         sem = statistics.stdev(scores) / len(scores) ** 0.5
@@ -97,6 +111,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--original", nargs="*", type=Path, default=[])
     parser.add_argument("--harbor", nargs="*", type=Path, default=[])
+    parser.add_argument(
+        "--expected",
+        type=int,
+        default=420,
+        help="scored questions each run should have (420 for the parity subset)",
+    )
     args = parser.parse_args()
 
     report: dict = {
@@ -105,10 +125,16 @@ def main() -> None:
     }
     for side in ("original", "harbor"):
         if report[f"{side}_runs"]:
-            report[side] = summarise(report[f"{side}_runs"])
+            report[side] = summarise(report[f"{side}_runs"], args.expected)
     if "original" in report and "harbor" in report:
-        original, harbor = report["original"]["runs"], report["harbor"]["runs"]
-        report["ranges_overlap"] = max(original) >= min(harbor) and max(harbor) >= min(original)
+        if report["original"]["complete"] and report["harbor"]["complete"]:
+            original, harbor = report["original"]["runs"], report["harbor"]["runs"]
+            report["ranges_overlap"] = max(original) >= min(harbor) and max(
+                harbor
+            ) >= min(original)
+        else:
+            report["ranges_overlap"] = None
+            report["note"] = "overlap not computed: at least one run is incomplete"
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 

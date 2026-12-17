@@ -1,0 +1,11 @@
+# Versions installed on the original parity side (Python 3.12.3). Upstream
+# evaluate_from_api.py imports all of these at module level.
+openai==3.69.1
+anthropic==2.21.0
+google-generativeai==0.8.6
+ai21==4.3.0
+datasets==5.2.0
+pyarrow==26.0.1
+tqdm==4.70.1
+requests==2.34.2
+httpx==0.29.0
