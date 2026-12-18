@@ -118,16 +118,41 @@ def parse_instruction(instruction: str) -> dict:
     return parsed
 
 
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _check_digest(path: Path, split: str) -> None:
+    digest = _sha256(path)
+    if digest != DATA_SHA256[split]:
+        raise ValueError(
+            f"{path} is not the {split} split of {DATASET_REPO} at revision "
+            f"{DATASET_REVISION}: SHA-256 {digest}, expected {DATA_SHA256[split]}"
+        )
+
+
 def _download(split: str) -> Path:
+    """Return the cached file of ``split``, downloading it if needed.
+
+    Only a file whose SHA-256 matches is ever put in the cache. A cached file
+    that does not match (for example one left by an older version) is
+    downloaded again.
+    """
     path = CACHE_DIR / f"{split}.parquet"
-    if not path.is_file():
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        url = DATA_URL.format(split=split)
-        logger.info("Downloading %s", url)
-        tmp = path.with_suffix(".tmp")
+    if path.is_file() and _sha256(path) == DATA_SHA256[split]:
+        return path
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    url = DATA_URL.format(split=split)
+    logger.info("Downloading %s", url)
+    tmp = path.with_suffix(".tmp")
+    try:
         with urllib.request.urlopen(url, timeout=120) as response:  # noqa: S310
             tmp.write_bytes(response.read())
-        tmp.replace(path)
+        _check_digest(tmp, split)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    tmp.replace(path)
     return path
 
 
@@ -136,12 +161,7 @@ def load_split(split: str, data_dir: Path | None = None) -> list[dict]:
     import pyarrow.parquet as pq
 
     path = data_dir / f"{split}.parquet" if data_dir else _download(split)
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if digest != DATA_SHA256[split]:
-        raise ValueError(
-            f"{path} is not the {split} split of {DATASET_REPO} at revision "
-            f"{DATASET_REVISION}: SHA-256 {digest}, expected {DATA_SHA256[split]}"
-        )
+    _check_digest(path, split)
     return pq.read_table(path).to_pylist()
 
 

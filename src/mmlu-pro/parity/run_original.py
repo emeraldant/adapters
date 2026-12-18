@@ -16,9 +16,13 @@ differ from running upstream's ``evaluate()``:
 * the dataset is loaded at the revision the adapter pins, and only the parity
   question ids are evaluated;
 * requests run in a thread pool (upstream is sequential);
-* a question whose request fails, or whose response has no extractable letter,
-  counts as wrong. Upstream drops failed requests and credits a random guess
-  for unextractable ones.
+* a response with no extractable letter counts as wrong (upstream credits a
+  random guess), including one whose content is empty because the model's
+  reasoning used the whole token limit (upstream's single_request raises on
+  that and reports it as a failed request);
+* a request that gets no response after the client's retries is recorded with
+  ``request_failed: true`` and left out of the score, as upstream drops it;
+  rerun those questions before reporting a run.
 
     pip install openai anthropic google-generativeai ai21 datasets tqdm requests
     git clone https://github.com/TIGER-AI-Lab/MMLU-Pro && \
@@ -80,23 +84,36 @@ def main() -> None:
     def call_api(client, instruction, inputs):
         # Upstream's OpenAI branch, with the model and token limit from the CLI.
         message_text = [{"role": "user", "content": instruction + inputs}]
-        completion = client.chat.completions.create(
-            model=cli.model,
-            messages=message_text,
-            temperature=0,
-            max_tokens=cli.max_tokens,
-            top_p=1,
-            frequency_penalty=0,
-            presence_penalty=0,
-        )
+        try:
+            completion = client.chat.completions.create(
+                model=cli.model,
+                messages=message_text,
+                temperature=0,
+                max_tokens=cli.max_tokens,
+                top_p=1,
+                frequency_penalty=0,
+                presence_penalty=0,
+            )
+        except Exception as exc:
+            # No response after the client's retries (HTTP error, timeout,
+            # connection failure). single_request catches this and returns no
+            # prediction; the error is recorded so the row is not scored.
+            with lock:
+                call_log[instruction + inputs] = {"request_error": repr(exc)}
+            raise
         body = completion.model_dump()
         with lock:
             call_log[instruction + inputs] = {
                 "provider": body.get("provider"),
                 "finish_reason": body["choices"][0].get("finish_reason"),
                 "usage": body.get("usage"),
+                "request_error": None,
             }
-        return completion.choices[0].message.content
+        # A response whose reasoning used the whole token limit can come back
+        # with content None. Upstream's single_request would raise on it and
+        # report a failed request; it is a response with no answer, so pass an
+        # empty string, which single_request scores as no extracted letter.
+        return completion.choices[0].message.content or ""
 
     upstream.call_api = call_api
 
@@ -127,15 +144,18 @@ def main() -> None:
     def run_one(question: dict) -> dict:
         pred, response, _ = upstream.single_request(client, question, val_df, [])
         prompt = upstream_prompt(upstream, question, val_df)
+        logged = call_log.get(prompt, {"request_error": "no call recorded"})
         return {
             "question_id": question["question_id"],
             "category": question["category"],
             "answer": question["answer"],
             "pred": pred,
             "correct": pred is not None and pred == question["answer"],
-            "request_failed": response is None,
+            # True only when no response came back; such a row is left out of
+            # the score (see aggregate.py), not counted as a wrong answer.
+            "request_failed": logged.get("request_error") is not None,
             "model_outputs": response,
-            **call_log.get(prompt, {}),
+            **logged,
         }
 
     with ThreadPoolExecutor(max_workers=cli.workers) as pool:
@@ -145,18 +165,18 @@ def main() -> None:
     with (cli.output_dir / "results.jsonl").open("w", encoding="utf-8") as handle:
         for result in results:
             handle.write(json.dumps(result, ensure_ascii=False) + "\n")
-    correct = sum(result["correct"] for result in results)
+    scored = [result for result in results if not result["request_failed"]]
+    correct = sum(result["correct"] for result in scored)
     summary = {
         "model": cli.model,
         "api_base": cli.api_base,
         "max_tokens": cli.max_tokens,
-        "n": len(results),
+        "questions": len(results),
+        "n": len(scored),
         "correct": correct,
-        "accuracy": correct / len(results),
-        "request_failed": sum(result["request_failed"] for result in results),
-        "no_letter_extracted": sum(
-            result["pred"] is None and not result["request_failed"] for result in results
-        ),
+        "accuracy": correct / len(scored) if scored else None,
+        "request_failed": len(results) - len(scored),
+        "no_letter_extracted": sum(result["pred"] is None for result in scored),
     }
     (cli.output_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))

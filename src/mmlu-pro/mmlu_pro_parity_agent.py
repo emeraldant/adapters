@@ -199,18 +199,23 @@ class MMLUProLLMAgent(BaseAgent):
 
         error: str | None = None
         body: dict = {}
-        raw: str | None = None
+        raw = ""
         letter: str | None = None
         try:
             body = await asyncio.to_thread(self._generate, prompt)
-            raw = body["choices"][0]["message"]["content"]
+        except Exception as exc:
+            # No response after the retries (HTTP error, timeout, connection
+            # failure). Log it and re-raise, so Harbor records a trial
+            # exception instead of a wrong answer.
+            error = repr(exc)
+        else:
+            # A response whose reasoning used the whole token limit can have
+            # content None (finish_reason "length"): no answer, scored 0.
+            raw = body["choices"][0]["message"].get("content") or ""
             # Upstream strips bold markers before extracting the letter.
             letter = extract_answer(raw.replace("**", ""))
-        except Exception as exc:
-            # A failed request leaves no answer, which the verifier scores 0.
-            error = repr(exc)
 
-        (self.logs_dir / "response.txt").write_text(raw or "", encoding="utf-8")
+        (self.logs_dir / "response.txt").write_text(raw, encoding="utf-8")
         local_answer = self.logs_dir / "answer.txt"
         local_answer.write_bytes((letter or "").encode("utf-8"))
         usage = body.get("usage") or {}
@@ -235,6 +240,8 @@ class MMLUProLLMAgent(BaseAgent):
             + "\n",
             encoding="utf-8",
         )
+        if error is not None:
+            raise RuntimeError(f"model request failed: {error}")
 
         await environment.exec("mkdir -p /app")
         await environment.upload_file(local_answer, ANSWER_PATH)
