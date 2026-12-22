@@ -1,0 +1,40 @@
+[
+  {
+    "adapter_name": "graphwalks",
+    "adapter_builders": [
+      "Rohit Lakshman (40897758+emeraldant@users.noreply.github.com)"
+    ],
+    "original_benchmark": [
+      {
+        "split": "128k_and_shorter",
+        "size": 750,
+        "harness": "llm",
+        "supported_agents": [
+          "None"
+        ],
+        "adaptable": true,
+        "notes": "graphwalks_128k_and_shorter.parquet: 750 questions (400 parents, 350 bfs) with prompts of up to about 220,000 characters. The second file, graphwalks_256k_to_1mil.parquet (400 questions), can be generated with --split 256k_to_1mil but is not in the registry dataset because of its size."
+      }
+    ],
+    "harbor_adapter": [
+      {
+        "split": "128k_and_shorter",
+        "adapted_benchmark_size": 750,
+        "parity_benchmark_size": 150,
+        "parity_sampling_rate": 0.2,
+        "registry_benchmark_size": 750,
+        "added_agents": [
+          "graphwalks-llm@1.0.0"
+        ],
+        "parity_matching_agents": [
+          "graphwalks-llm@1.0.0+anthropic/claude-haiku-5.5-20261007"
+        ],
+        "parity_unmatching_agents": [
+          "None"
+        ],
+        "parity_costs": "$12.39",
+        "notes": "One task per question. The agent reads the unmodified prompt from /app/prompt.txt and writes Final Answer: [...] to /app/answer.txt; a separate verifier container scores it with the grading code of the dataset card. Reward is the F1 score. An agent with a shell can compute the answer with a program, so agent scores are not comparable with published long-context results. Parity uses every fifth question (150). Standard agent run, separate from parity: claude-code@2.1.355 with anthropic/claude-sonnet-5.6 via OpenRouter, one run on 50 parity tasks sampled with seed 42 (parity/standard_agent_task_names.txt): 50/50, 0 trial errors, $1.38. The machine that ran Harbor reaches the internet only through a proxy with its own CA, so for this run the agent's image was the pinned base image plus that CA certificate, proxy variables, Node.js, npm, curl and procps, with host networking. The instructions, tests, solutions and verifier image were the dataset's."
+      }
+    ]
+  }
+]

@@ -1,0 +1,20 @@
+[project]
+name = "harbor-graphwalks-adapter"
+version = "0.1.0"
+description = "Harbor adapter for GraphWalks"
+readme = "README.md"
+authors = [
+    { name = "Rohit Lakshman" }
+]
+requires-python = ">=3.11"
+dependencies = ["pyarrow>=18"]
+
+[project.scripts]
+graphwalks = "graphwalks.main:main"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "graphwalks"

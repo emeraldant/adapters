@@ -1,0 +1,34 @@
+[
+  {
+    "adapter_name": "graphwalks",
+    "agent": "graphwalks-llm@1.0.0",
+    "model": "anthropic/claude-haiku-5.5-20261007",
+    "date": "2026-12-22",
+    "adapted_benchmark_size": 750,
+    "parity_benchmark_size": 150,
+    "number_of_runs": 3,
+    "notes": "Parity subset: every fifth question of graphwalks_128k_and_shorter.parquet (rows 0, 5, ..., 745), 150 of 750, which keeps the file's proportions of problem type and prompt size exactly; a subset was used because of the cost of the longest prompts. GraphWalks has no published runner or agent harness: the dataset card says the prompt is supplied as a user message and gives the extraction and grading code. Original side: parity/run_original.py sends each prompt from the parquet file as the only user message with the OpenAI client and grades the response by executing the two code blocks taken from the pinned dataset card. Harbor side: the graphwalks-llm agent (graphwalks_parity_agent.py) reads /app/prompt.txt from the task container, sends the same request and writes the whole response to /app/answer.txt. The SHA-256 of the prompt sent is equal on both sides for all 150 questions in all six runs. Settings on both sides: Harbor 0.28.0; anthropic/claude-haiku-5.5-20261007 through OpenRouter (https://openrouter.ai/api/v1); max_tokens 16384; no temperature, seed or reasoning parameter (the card gives none); request timeout 900 s; up to 2 retries; 8 requests at a time on the original side and 12 trials at a time on the Harbor side. The metric is the mean F1 score times 100. The verifier removes trailing line breaks before grading; no original-side response ended with one, so this did not affect parity. Run order: the three original-side runs (07:45-07:58 UTC on 2026-12-22) were finished before Harbor run 1 (07:51-08:11) was, followed by Harbor runs 2 and 3; the adapter guide asks for one run on both sides first, and no separate 5-10 task parity trial was made. No adaptation error turned up, so nothing was repeated. The provider was not pinned. All 900 requests were served by one provider (Claude Platform on AWS). Responses cut off at the token limit, per run: original 7, 6, 6; Harbor 6, 5, 7. They are scored like any other response. Each Harbor run has 150 scored trials and no exceptions. No run was dropped or repeated. Correct per run: original 138, 141, 140; Harbor 139, 141, 141 of 150 questions with full marks. Run ranges overlap: true. parity/rescore.py: The result is the same for all 450 original-side responses and all 450 Harbor answers. Cost from the usage returned with each call: original $6.17, Harbor $6.22. Oracle on all 750 tasks, with the task files exactly as in the dataset: 750/750, every trial with a separate verifier container and a task digest equal to `dataset.toml`. Docker stopped once during the job; the trials without a result (49) were rerun and passed. No trial scored 0. Verifier self-check: on 7,500 generated answers (ten variants for each of the 750 questions: correct, partial, malformed, empty) the verifier's copy of the grading code gives the same result as the code executed from the dataset card. Five probe trials in Docker with an agent that writes a fixed answer to `graphwalks__0000`: the reference answer scores 1, also with a UTF-8 byte-order mark; a wrong answer and a missing file score 0; and a wrong answer from an agent that also wrote its own `/logs/verifier/reward.txt`, replaced `python3` and created a fake `/tests/test.sh` scores 0. A search of the agent's container found no grader, solution or task data. Standard agent run, separate from parity: claude-code@2.1.355 with anthropic/claude-sonnet-5.6 via OpenRouter, one run on 50 parity tasks sampled with seed 42 (parity/standard_agent_task_names.txt): 50/50, 0 trial errors, $1.38. The machine that ran Harbor reaches the internet only through a proxy with its own CA, so for this run the agent's image was the pinned base image plus that CA certificate, proxy variables, Node.js, npm, curl and procps, with host networking. The instructions, tests, solutions and verifier image were the dataset's. parity_pr is empty because harborframework/parity-experiments rejects every push (over the 1,000,000-file limit); the result files are at https://github.com/emeraldant/harbor-datasets/tree/parity-results/adapters/graphwalks.",
+    "original_parity_repo": "https://huggingface.co/datasets/openai/graphwalks/tree/be6cc6ecf9b4d495b07d1ff53d2a16598e90fed7",
+    "adapter_pr": [],
+    "dataset_pr": [],
+    "parity_pr": [],
+    "metrics": [
+      {
+        "benchmark_name": "GraphWalks",
+        "metric": "mean F1 (%)",
+        "original": "94.99 ± 0.40",
+        "harbor": "95.43 ± 0.30",
+        "original_runs": [
+          94.2142,
+          95.5492,
+          95.2159
+        ],
+        "harbor_runs": [
+          95.3236,
+          95.9937,
+          94.9778
+        ]
+      }
+    ]
+  }
+]

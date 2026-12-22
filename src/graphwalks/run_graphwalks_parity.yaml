@@ -1,0 +1,26 @@
+# Parity configuration recorded in parity_experiment.json.
+# Parity uses 150 of the 750 questions (every fifth one). Generate them first:
+#   cd src/graphwalks && uv run graphwalks --split parity \
+#       --output-dir ../../datasets/graphwalks-parity
+# Then run from the adapters repository root with the parity agent on PYTHONPATH:
+#   PYTHONPATH="$PWD/src/graphwalks" harbor run -c src/graphwalks/run_graphwalks_parity.yaml
+# OPENAI_API_KEY must hold a key for the OpenAI-compatible endpoint in api_base.
+schema_version: 2
+jobs_dir: jobs
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 12
+quiet: false
+environment:
+  type: docker
+  # type: daytona
+  force_build: true
+  delete: true
+agents:
+  - import_path: graphwalks_parity_agent:GraphWalksLLMAgent
+    model_name: anthropic/claude-haiku-5.5-20261007
+    kwargs:
+      api_base: https://openrouter.ai/api/v1
+      max_tokens: 16384
+datasets:
+  - path: datasets/graphwalks-parity
