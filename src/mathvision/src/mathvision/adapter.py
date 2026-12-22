@@ -50,6 +50,7 @@ CACHE_DIR = Path.home() / ".cache" / "harbor-mathvision" / UPSTREAM_COMMIT[:12]
 EXPECTED_SIZE = {"test": 3040, "testmini": 304}
 TASK_PREFIX = "mathvision__"
 LETTERS = "ABCDE"
+# Upstream's level (1 to 5) to the difficulty in task.toml.
 DIFFICULTY = {1: "easy", 2: "easy", 3: "medium", 4: "hard", 5: "hard"}
 
 # Upstream's is_equal() compares a normalised answer with the raw reference.
@@ -62,6 +63,7 @@ UPSTREAM_REJECTS_REFERENCE = frozenset({"691", "2804", "2866"})
 # "69{degrees}", so these spellings of the same answer count as well.
 ALSO_ACCEPTED = {
     "691": ["3,6"],
+    "2804": ["\\frac{90}{23}"],
     "2947": ["69"],
     "3007": ["8\\sqrt{3}"],
     "3008": ["\\frac{3}{4}\\pi"],
@@ -203,7 +205,7 @@ def load_split(split: str, data_dir: Path | None = None) -> list[dict]:
 
 
 def _normalize_task_id(value: str) -> str:
-    value = value.strip().removeprefix(TASK_PREFIX)
+    value = value.strip().removeprefix("mathllm/").removeprefix(TASK_PREFIX)
     if not (value.isascii() and value.isdigit()):
         raise ValueError(f"not a MATH-Vision task id: {value!r}")
     return task_id_for(value)
@@ -218,7 +220,6 @@ class MathVisionAdapter:
         task_ids: list[str] | None = None,
         split: str = "test",
         data_dir: Path | None = None,
-        **kwargs,
     ):
         """
         Args:

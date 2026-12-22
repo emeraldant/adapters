@@ -61,14 +61,12 @@ def load_module(name: str, path: Path):
 class Transport:
     """Stands in for the ``requests`` module inside upstream's GPT4V.py."""
 
-    def __init__(self, api_base: str, model: str, max_tokens: int, dry_run: bool):
+    def __init__(self, api_base: str, model: str, max_tokens: int):
         self.url = api_base.rstrip("/") + "/chat/completions"
-        self.model, self.max_tokens, self.dry_run = model, max_tokens, dry_run
+        self.model, self.max_tokens = model, max_tokens
 
     def post(self, url, headers, json):  # noqa: A002 - upstream passes json=
         payload = {**json, "model": self.model, "max_tokens": self.max_tokens}
-        if self.dry_run:
-            return _Body({"choices": [{"message": {"content": ""}}]})
         for attempt in range(MAX_RETRIES + 1):
             last = attempt == MAX_RETRIES
             try:
@@ -128,7 +126,7 @@ def main() -> None:
     parser.add_argument("--api-base", required=True)
     parser.add_argument("--api-key-env", default="OPENAI_API_KEY")
     parser.add_argument("--max-tokens", type=int, default=4096)
-    parser.add_argument("--workers", type=int, default=12)
+    parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument(
         "--retry-failed",
@@ -143,7 +141,7 @@ def main() -> None:
         encoding="utf-8"
     ) as handle:
         examples = [json.loads(line) for line in handle][: cli.limit]
-    transport = Transport(cli.api_base, cli.model, cli.max_tokens, dry_run=False)
+    transport = Transport(cli.api_base, cli.model, cli.max_tokens)
     # GPT4V.py changes the working directory when imported.
     module = load_upstream(upstream_dir, transport, os.environ[cli.api_key_env])
 

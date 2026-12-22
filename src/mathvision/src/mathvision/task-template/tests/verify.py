@@ -1,4 +1,4 @@
-"""MATH-Vision verifier for a single Harbor task.
+"""Score one MATH-Vision answer.
 
 Scores ``/app/answer.txt`` with the unmodified upstream scorer
 (``evaluation/evaluate.py`` in https://github.com/mathllm/MATH-V), as if the

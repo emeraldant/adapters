@@ -10,8 +10,8 @@ from pathlib import Path
 
 from .adapter import MathVisionAdapter
 
-# Default output dir: <repo>/datasets/<adapter_id>
-DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[4] / "datasets" / "mathvision"
+# Default output: <repo>/datasets/mathvision, or mathvision-testmini for the subset
+DATASETS_DIR = Path(__file__).resolve().parents[4] / "datasets"
 
 
 def main() -> None:
@@ -19,8 +19,9 @@ def main() -> None:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=DEFAULT_OUTPUT_DIR,
-        help="Directory to write generated tasks",
+        default=None,
+        help="Directory to write generated tasks (default: datasets/mathvision, "
+        "or datasets/mathvision-testmini for the subset)",
     )
     parser.add_argument(
         "--limit", type=int, default=None, help="Generate only the first N tasks"
@@ -51,8 +52,9 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
+    name = "mathvision" if args.split == "test" else "mathvision-testmini"
     MathVisionAdapter(
-        args.output_dir,
+        args.output_dir or DATASETS_DIR / name,
         overwrite=args.overwrite,
         limit=args.limit,
         task_ids=args.task_ids,

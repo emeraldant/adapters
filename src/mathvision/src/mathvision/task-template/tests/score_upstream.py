@@ -107,7 +107,7 @@ def main() -> None:
     request = json.load(sys.stdin)
     task, content = request["task"], request["content"]
     example = {key: task[key] for key in ("id", "answer", "options")}
-    # Other accepted spellings of the reference (four questions; see README) are
+    # Other accepted spellings of the reference (five questions; see README) are
     # scored by upstream in the same way, as questions of their own.
     others = [
         {**example, "id": f"{task['id']}-{number}", "answer": answer}
