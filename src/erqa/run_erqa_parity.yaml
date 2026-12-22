@@ -1,0 +1,27 @@
+# Parity configuration recorded in parity_experiment.json.
+# Parity uses 399 of the 400 questions (all but 074). Generate the tasks first:
+#   cd src/erqa && uv run erqa --output-dir ../../datasets/erqa
+# Then run from the adapters repository root with the parity agent on PYTHONPATH:
+#   PYTHONPATH="$PWD/src/erqa:$PWD/src/erqa/src" harbor run -c src/erqa/run_erqa_parity.yaml
+# OPENAI_API_KEY must hold a key for the OpenAI-compatible endpoint in api_base.
+schema_version: 2
+jobs_dir: jobs
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 12
+quiet: false
+environment:
+  type: docker
+  # type: daytona
+  force_build: true
+  delete: true
+agents:
+  - import_path: erqa_parity_agent:ERQALLMAgent
+    model_name: anthropic/claude-haiku-5.5-20261007
+    kwargs:
+      api_base: https://openrouter.ai/api/v1
+      max_tokens: 4096
+datasets:
+  - path: datasets/erqa
+    # Its image is over the size limit of this model's API on both sides (README).
+    exclude_task_names: ["erqa__074"]

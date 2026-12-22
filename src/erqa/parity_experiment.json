@@ -1,0 +1,34 @@
+[
+  {
+    "adapter_name": "erqa",
+    "agent": "erqa-llm@1.0.0",
+    "model": "anthropic/claude-haiku-5.5-20261007",
+    "date": "2026-12-22",
+    "adapted_benchmark_size": 400,
+    "parity_benchmark_size": 399,
+    "number_of_runs": 3,
+    "notes": "Parity uses 399 of the 400 questions. Question 074 is left out: upstream re-encodes its 3072x4080 image as a PNG of 14.4 MB in base64 (13.8 MB on the Harbor side), over the 10 MB limit of the parity model's API, so the request is rejected (HTTP 400) in all three original runs; upstream leaves failed requests out of its score. google/gemini-3.5-flash-lite answered the same request. The task is in the dataset and passes the oracle. ERQA has no agent harness: upstream eval_harness.py scores one chat completion per question. Original side: parity/run_original.py imports the unedited eval_harness.py at commit 5bba488252c5b345a43335bfb9239b6bf12bd91c and calls its main() once per single-record TFRecord in a pool of 6 processes; query_openai and print_summary are wrapped to record their results. Harbor side: the erqa-llm agent (erqa_parity_agent.py) rebuilds the interleaved question from instruction.md, reads the images from the task container, sends the same request and writes the whole response to /app/answer.txt. For all 400 questions the two requests have the same structure, text, image order and parameters; the image pixels differ slightly because upstream decodes JPEG with TensorFlow and the agent with Pillow (mean about 1.1 of 255 levels, at most 23). Settings on both sides: Harbor 0.28.0; anthropic/claude-haiku-5.5-20261007 through OpenRouter (https://openrouter.ai/api/v1); temperature 0 (upstream's value); max_tokens 4096; no reasoning parameter. max_tokens deviates from upstream's default of 300, because this model reasons before answering and many responses were empty at 300 in a trial run; it is a command-line option of upstream and was set before the first reported run. 6 requests at a time on the original side and 12 trials at a time on the Harbor side. Run order: a 12-question trial on the original side, then the three original-side runs (finished 07:28, 07:33 and 07:48 UTC on 2026-12-22), then Harbor runs 1 to 3 from 08:37; the adapter guide asks for one run on both sides first. No adaptation error turned up, so nothing was repeated. The provider was not pinned. All 2,394 requests were served by one provider (Claude Platform on AWS). Each Harbor run has 399 scored trials and no exceptions. One earlier attempt at original run 3 ended without results when the disk of the machine filled up, and was started again. Harbor run 2 was interrupted after 327 scored trials when a time limit on the machine stopped it; `harbor job resume` kept those and ran the 72 questions that had no result. No scored trial was repeated and no completed run was dropped. Correct per run: original 243, 241, 241; Harbor 243, 241, 251 of 399. Run ranges overlap: true. parity/rescore.py: The result is the same for all 1,197 original-side responses and all 1,197 Harbor answers. Cost from the usage returned with each call: original $0.43, Harbor $0.42. Oracle on all 400 tasks on Daytona, with the task files exactly as in the dataset: 400/400, every trial with a separate verifier container and a task digest equal to `dataset.toml`. 365 passed in the first job. 35 trials there and 6 in the first rerun never started (sandbox-start timeouts) and passed when rerun; no trial scored 0. Data: the plain-Python reader gives the same questions, answers, image bytes, image positions and question types as TensorFlow for all 400 records. Verifier self-check on all 400 tasks: the reference letter, its lower-case form with a full stop and a line break, and the letter with a byte-order mark score 1; a wrong letter, the letter in parentheses, an empty file, a missing file and a 70 KB file score 0. Five probe trials in Docker with an agent that writes a fixed answer to `erqa__000`: the reference answer scores 1, also with a UTF-8 byte-order mark; a wrong answer and a missing file score 0; and a wrong answer from an agent that also wrote its own `/logs/verifier/reward.txt`, replaced `python3` and created a fake `/tests/test.sh` scores 0. A search of the agent's container found no grader, solution or task data. Standard agent run, separate from parity: claude-code@2.1.355 with anthropic/claude-sonnet-5.6 via OpenRouter, one run on 50 parity tasks sampled with seed 42 (parity/standard_agent_task_names.txt): 45/50, 0 trial errors, $1.18. The machine that ran Harbor reaches the internet only through a proxy with its own CA, so for this run the agent's image was the pinned base image plus that CA certificate, proxy variables, Node.js, npm, curl and procps, with host networking. The instructions, tests, solutions and verifier image were the dataset's. parity_pr is empty because harborframework/parity-experiments rejects every push (over the 1,000,000-file limit); the result files are at https://github.com/emeraldant/harbor-datasets/tree/parity-results/adapters/erqa.",
+    "original_parity_repo": "https://github.com/embodiedreasoning/ERQA/tree/5bba488252c5b345a43335bfb9239b6bf12bd91c",
+    "adapter_pr": [],
+    "dataset_pr": [],
+    "parity_pr": [],
+    "metrics": [
+      {
+        "benchmark_name": "ERQA",
+        "metric": "accuracy (%)",
+        "original": "60.57 ± 0.17",
+        "harbor": "61.40 ± 0.77",
+        "original_runs": [
+          60.9023,
+          60.401,
+          60.401
+        ],
+        "harbor_runs": [
+          60.9023,
+          60.401,
+          62.9073
+        ]
+      }
+    ]
+  }
+]

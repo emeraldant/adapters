@@ -1,0 +1,40 @@
+[
+  {
+    "adapter_name": "erqa",
+    "adapter_builders": [
+      "Rohit Lakshman (40897758+emeraldant@users.noreply.github.com)"
+    ],
+    "original_benchmark": [
+      {
+        "split": "full",
+        "size": 400,
+        "harness": "llm",
+        "supported_agents": [
+          "None"
+        ],
+        "adaptable": true,
+        "notes": "ERQA: 400 multiple-choice questions about robot and first-person images, 1 to 16 images each."
+      }
+    ],
+    "harbor_adapter": [
+      {
+        "split": "full",
+        "adapted_benchmark_size": 400,
+        "parity_benchmark_size": 399,
+        "parity_sampling_rate": 0.9975,
+        "registry_benchmark_size": 400,
+        "added_agents": [
+          "erqa-llm@1.0.0"
+        ],
+        "parity_matching_agents": [
+          "erqa-llm@1.0.0+anthropic/claude-haiku-5.5-20261007"
+        ],
+        "parity_unmatching_agents": [
+          "None"
+        ],
+        "parity_costs": "$0.85",
+        "notes": "One task per question. The agent looks at the images in /app/images and writes one letter to /app/answer.txt; a separate verifier container makes the same comparison as upstream eval_harness.py. Reward is 1 or 0, so the mean reward is accuracy. Parity uses 399 questions: the image of question 074 is over the size limit of the parity model's API on both sides. Standard agent run, separate from parity: claude-code@2.1.355 with anthropic/claude-sonnet-5.6 via OpenRouter, one run on 50 parity tasks sampled with seed 42 (parity/standard_agent_task_names.txt): 45/50, 0 trial errors, $1.18. The machine that ran Harbor reaches the internet only through a proxy with its own CA, so for this run the agent's image was the pinned base image plus that CA certificate, proxy variables, Node.js, npm, curl and procps, with host networking. The instructions, tests, solutions and verifier image were the dataset's."
+      }
+    ]
+  }
+]
