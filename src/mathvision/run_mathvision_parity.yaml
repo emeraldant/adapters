@@ -1,0 +1,25 @@
+# Parity configuration recorded in parity_experiment.json.
+# Generate the parity subset (upstream's testmini split) first:
+#   cd src/mathvision && uv run mathvision --split testmini --output-dir ../../datasets/mathvision-testmini
+# Then run from the adapters repository root with the parity agent on PYTHONPATH:
+#   PYTHONPATH="$PWD/src/mathvision:$PWD/src/mathvision/src" harbor run -c src/mathvision/run_mathvision_parity.yaml
+# OPENAI_API_KEY must hold a key for the OpenAI-compatible endpoint in api_base.
+schema_version: 2
+jobs_dir: jobs
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 12
+quiet: false
+environment:
+  type: docker
+  # type: daytona
+  force_build: true
+  delete: true
+agents:
+  - import_path: mathvision_parity_agent:MathVisionLLMAgent
+    model_name: anthropic/claude-haiku-5.5-20261007
+    kwargs:
+      api_base: https://openrouter.ai/api/v1
+      max_tokens: 4096
+datasets:
+  - path: datasets/mathvision-testmini
