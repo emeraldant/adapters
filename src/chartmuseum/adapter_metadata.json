@@ -1,0 +1,40 @@
+[
+  {
+    "adapter_name": "chartmuseum",
+    "adapter_builders": [
+      "Rohit Lakshman (40897758+emeraldant@users.noreply.github.com)"
+    ],
+    "original_benchmark": [
+      {
+        "split": "test",
+        "size": 1000,
+        "harness": "llm",
+        "supported_agents": [
+          "None"
+        ],
+        "adaptable": true,
+        "notes": "ChartMuseum test split: 1,000 questions with short answers about real-world charts, with 818 image files, 816 of them different (visual 510, visual/text 234, synthesis 133, text 123). The 162-question dev split is not adapted."
+      }
+    ],
+    "harbor_adapter": [
+      {
+        "split": "test",
+        "adapted_benchmark_size": 1000,
+        "parity_benchmark_size": 200,
+        "parity_sampling_rate": 0.2,
+        "registry_benchmark_size": 1000,
+        "added_agents": [
+          "chartmuseum-llm@1.0.0"
+        ],
+        "parity_matching_agents": [
+          "chartmuseum-llm@1.0.0+openai/gpt-4.1-mini-2025-04-14"
+        ],
+        "parity_unmatching_agents": [
+          "None"
+        ],
+        "parity_costs": "$0.96",
+        "notes": "One task per test question. The agent looks at the image in /app and writes a short answer to /app/answer.txt; a separate verifier container asks upstream's LLM judge (gpt-4.1-mini-2025-04-14, temperature 0, upstream's prompt) whether it matches the reference. Needs OPENAI_API_KEY for the judge. Reward is 1 or 0, so the mean reward is accuracy. Parity uses 200 questions sampled by reasoning type with seed 42 (parity/parity_question_ids.txt). A run with a standard agent has not been done yet (API budget)."
+      }
+    ]
+  }
+]

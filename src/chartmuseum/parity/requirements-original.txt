@@ -1,0 +1,10 @@
+# evaluate.py needs a bespokelabs-curator that returns a plain dataset: 0.1.24 is
+# the last such release (upstream's requirements.txt does not pin a version).
+aiohttp==3.14.5
+bespokelabs-curator==0.1.24
+datasets==3.6.0
+litellm==1.61.3
+openai==3.75.0
+pandas==2.2.2
+pyarrow==27.0.0
+requests==2.34.2

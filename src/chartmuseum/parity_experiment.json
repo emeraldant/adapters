@@ -1,0 +1,32 @@
+[
+  {
+    "adapter_name": "chartmuseum",
+    "agent": "chartmuseum-llm@1.0.0",
+    "model": "openai/gpt-4.1-mini-2025-04-14",
+    "date": "2026-12-23",
+    "adapted_benchmark_size": 1000,
+    "parity_benchmark_size": 200,
+    "number_of_runs": 2,
+    "notes": "Parity subset: 200 of 1,000 questions, sampled by reasoning type with seed 42 (parity/parity_question_ids.txt; generate with --split parity). ChartMuseum has no agent harness, so parity compares one chat completion per question. Original: parity/run_original.py sends upstream's QA_PROMPT with the image and scores the responses with the unedited evaluate.py at commit c3feaea144fecae71508add5570222dfc83ede6b. Harbor: chartmuseum-llm sends the same request. Both sides: openai/gpt-4.1-mini-2025-04-14 through OpenRouter, temperature 0 (the paper's value for this model), max_tokens 16384, up to 2 retries; judge openai/gpt-4.1-mini-2025-04-14 at temperature 0. All 800 model requests were served by one provider (OpenAI), which was not pinned. Order: both sides of an eight-question check, then original run 1, Harbor run 1, original run 2, Harbor run 2. No full run was dropped or repeated. There are two runs per side, not three, because the API budget was used up. ± is sample SEM. Harbor 0.31.0. parity_pr is empty because harborframework/parity-experiments rejects every push (over its file limit); result files: https://github.com/emeraldant/harbor-datasets/tree/parity-results/adapters/chartmuseum.",
+    "original_parity_repo": "https://github.com/Liyan06/ChartMuseum/tree/c3feaea144fecae71508add5570222dfc83ede6b",
+    "adapter_pr": [],
+    "dataset_pr": [],
+    "parity_pr": [],
+    "metrics": [
+      {
+        "benchmark_name": "ChartMuseum",
+        "metric": "accuracy (%)",
+        "original": "53.00 ± 0.50",
+        "harbor": "52.25 ± 0.25",
+        "original_runs": [
+          52.5,
+          53.5
+        ],
+        "harbor_runs": [
+          52.0,
+          52.5
+        ]
+      }
+    ]
+  }
+]

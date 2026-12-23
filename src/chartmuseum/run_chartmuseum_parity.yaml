@@ -1,0 +1,29 @@
+# Parity configuration.
+# Generate the parity subset first:
+#   cd src/chartmuseum && uv run chartmuseum --split parity --output-dir ../../datasets/chartmuseum-parity
+# Then run from the adapters repository root with the parity agent on PYTHONPATH:
+#   PYTHONPATH="$PWD/src/chartmuseum" harbor run -c src/chartmuseum/run_chartmuseum_parity.yaml
+# OPENAI_API_KEY must hold a key for the OpenAI-compatible endpoint in api_base. The
+# judge uses the same key, so for OpenRouter also set
+#   OPENAI_BASE_URL=https://openrouter.ai/api/v1
+#   CHARTMUSEUM_JUDGE_MODEL=openai/gpt-4.1-mini-2025-04-14
+schema_version: 2
+jobs_dir: jobs
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 8
+quiet: false
+environment:
+  type: docker
+  # type: daytona
+  force_build: true
+  delete: true
+agents:
+  - import_path: chartmuseum_parity_agent:ChartMuseumLLMAgent
+    model_name: openai/gpt-4.1-mini-2025-04-14
+    kwargs:
+      api_base: https://openrouter.ai/api/v1
+      max_tokens: 16384
+      temperature: 0  # the paper's value for this model
+datasets:
+  - path: datasets/chartmuseum-parity

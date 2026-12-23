@@ -1,0 +1,50 @@
+schema_version = "1.0"
+
+# The file that the verifier grades, copied from the agent's container.
+artifacts = ["/app/answer.txt"]
+
+[task]
+name = "lytang/chartmuseum__{task_id}"
+authors = [
+    { name = "Liyan Tang" },
+    { name = "Grace Kim" },
+    { name = "Xinyu Zhao" },
+    { name = "Thom Lake" },
+    { name = "Wenxuan Ding" },
+    { name = "Fangcong Yin" },
+    { name = "Prasann Singhal" },
+    { name = "Manya Wadhwa" },
+    { name = "Zeyu Leo Liu" },
+    { name = "Zayne Sprague" },
+    { name = "Ramya Namuduri" },
+    { name = "Bodun Hu" },
+    { name = "Juan Diego Rodriguez" },
+    { name = "Puyuan Peng" },
+    { name = "Greg Durrett" },
+]
+keywords = ["chartmuseum", "chart", "multimodal", "visual-reasoning"]
+
+[metadata]
+difficulty = "medium"
+category = "chart-question-answering"
+reasoning_type = "{reasoning_type}"
+
+[verifier]
+timeout_sec = 600.0
+# Grading runs in its own container (tests/Dockerfile), not in the agent's.
+environment_mode = "separate"
+
+# The LLM judge. The defaults are upstream's judge model on the OpenAI API.
+[verifier.env]
+OPENAI_API_KEY = "${OPENAI_API_KEY}"
+OPENAI_BASE_URL = "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
+MODEL_NAME = "${CHARTMUSEUM_JUDGE_MODEL:-gpt-4.1-mini-2025-04-14}"
+
+[agent]
+timeout_sec = 1800.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 2048
+storage_mb = 10240
