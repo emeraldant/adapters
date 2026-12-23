@@ -1,0 +1,26 @@
+# Parity configuration recorded in parity_experiment.json.
+# Generate the parity subset (30 questions per axis) first:
+#   cd src/multichallenge && uv run multichallenge --split parity --output-dir ../../datasets/multichallenge-parity
+# Then run from the adapters repository root with the parity agent on PYTHONPATH:
+#   PYTHONPATH="$PWD/src/multichallenge" harbor run -c src/multichallenge/run_multichallenge_parity.yaml
+# OPENAI_API_KEY must hold a key for the endpoint in api_base. The verifier's
+# judge uses the same key with OPENAI_BASE_URL and JUDGE_MODEL_NAME, here
+# https://openrouter.ai/api/v1 and openai/gpt-4o-2024-08-06.
+schema_version: 2
+jobs_dir: jobs
+n_samples: 1
+timeout_multiplier: 1.0
+n_concurrent_trials: 8
+quiet: false
+environment:
+  type: docker
+  force_build: true
+  delete: true
+agents:
+  - import_path: multichallenge_parity_agent:MultichallengeLLMAgent
+    model_name: anthropic/claude-haiku-5.5-20261007
+    kwargs:
+      api_base: https://openrouter.ai/api/v1
+      temperature: 0.0
+datasets:
+  - path: datasets/multichallenge-parity

@@ -1,0 +1,40 @@
+[
+  {
+    "adapter_name": "multichallenge",
+    "adapter_builders": [
+      "Rohit Lakshman (40897758+emeraldant@users.noreply.github.com)"
+    ],
+    "original_benchmark": [
+      {
+        "split": "test",
+        "size": 266,
+        "harness": "llm",
+        "supported_agents": [
+          "None"
+        ],
+        "adaptable": true,
+        "notes": "MultiChallenge: 266 multi-turn conversations (inference memory 109, instruction retention 69, self-coherence 48, reliable version editing 40) in the Hugging Face dataset at revision 670fd81f270314d0f8f82b34fcfe2187fd28f699. The GitHub repository and the paper have 273."
+      }
+    ],
+    "harbor_adapter": [
+      {
+        "split": "test",
+        "adapted_benchmark_size": 266,
+        "parity_benchmark_size": 120,
+        "parity_sampling_rate": 0.4511,
+        "registry_benchmark_size": 266,
+        "added_agents": [
+          "multichallenge-llm@1.0.0"
+        ],
+        "parity_matching_agents": [
+          "multichallenge-llm@1.0.0+anthropic/claude-haiku-5.5-20261007"
+        ],
+        "parity_unmatching_agents": [
+          "None"
+        ],
+        "parity_costs": "$3.45",
+        "notes": "One task per conversation. The agent reads /app/conversation.json and writes its next reply to /app/reply.txt; a separate verifier container asks upstream's LLM judge (gpt-4o-2024-08-06, upstream's prompt) whether the reply meets the criterion. Needs OPENAI_API_KEY for the judge. Reward is 1 or 0. Parity uses 120 tasks, 30 per axis (parity/parity_question_ids.txt), so the mean reward equals upstream's overall score. A run with a standard agent has not been done yet (API budget)."
+      }
+    ]
+  }
+]

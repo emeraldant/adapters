@@ -1,0 +1,10 @@
+# Packages for run_original.py. Upstream's requirements.txt pins openai,
+# pydantic and tqdm to these versions; its torch and transformers are only used
+# by the Hugging Face provider, which is not loaded here.
+openai==1.53.0
+pydantic==2.10.6
+tqdm==4.66.2
+# openai 1.53.0 does not work with httpx 0.28.
+httpx==0.27.2
+# Reads the dataset (used by the adapter).
+pyarrow>=18

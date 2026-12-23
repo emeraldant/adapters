@@ -1,0 +1,34 @@
+[
+  {
+    "adapter_name": "multichallenge",
+    "agent": "multichallenge-llm@1.0.0",
+    "model": "anthropic/claude-haiku-5.5-20261007",
+    "date": "2026-12-23",
+    "adapted_benchmark_size": 266,
+    "parity_benchmark_size": 120,
+    "number_of_runs": 3,
+    "notes": "Parity subset: 120 of 266 questions, 30 per axis (parity/parity_question_ids.txt), so that Harbor's mean reward equals upstream's overall score. MultiChallenge has no agent harness, so parity compares one chat completion per conversation. Original: parity/run_original.py imports upstream's data_loader.py, evaluator.py and result_parser.py unedited at commit 5ccefcca6a39020d66c1383c4e6a809cb07afa33. Harbor: multichallenge-llm sends the same request, and the tasks' verifier the same judge request. Both sides: the model ID above through OpenRouter, no token limit, temperature 0 requested (Claude Haiku 5.5 does not support it, so it is ignored); judge openai/gpt-4o-2024-08-06 at temperature 0. All 720 model requests were served by one provider (Claude Platform on AWS), which was not pinned. Order: both sides of an eight-question check, original runs 1 and 2, Harbor runs 1 and 2, original run 3, Harbor run 3. Two earlier Harbor runs (58.33 and 56.32) did not overlap with the original runs. They led to a bug in verify.py, were discarded and were made again after the fix, together with the Harbor side of the check (see Notes & Caveats). The provider's content filter blocked the model's reply to one question in original run 2 and the judge's reply to one in original run 3. --retry-failed asked model and judge again for both: the first failed, the second passed. Counted as failed, as upstream would do, the second would make run 3 50.83 instead of 51.67. ± is sample SEM. Harbor 0.31.0. parity_pr is empty because harborframework/parity-experiments rejects every push (over its file limit); result files: https://github.com/emeraldant/harbor-datasets/tree/parity-results/adapters/multichallenge.",
+    "original_parity_repo": "https://github.com/ekwinox117/multi-challenge/tree/5ccefcca6a39020d66c1383c4e6a809cb07afa33",
+    "adapter_pr": [],
+    "dataset_pr": [],
+    "parity_pr": [],
+    "metrics": [
+      {
+        "benchmark_name": "MultiChallenge",
+        "metric": "overall score, mean of the four axis scores (%)",
+        "original": "49.17 ± 1.27",
+        "harbor": "51.94 ± 1.00",
+        "original_runs": [
+          47.5,
+          48.33,
+          51.67
+        ],
+        "harbor_runs": [
+          52.5,
+          53.33,
+          50.0
+        ]
+      }
+    ]
+  }
+]
