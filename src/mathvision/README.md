@@ -165,11 +165,11 @@ python src/mathvision/parity/rescore.py --tasks-dir datasets/mathvision-testmini
     --original out/run1 out/run2 out/run3 --harbor jobs/<job1> jobs/<job2> jobs/<job3>
 ```
 
-Links: adapter PR [harbor-index/adapters#146](https://github.com/harbor-index/adapters/pull/146), dataset PR (added when the pull request is open), parity results PR (added when the pull request is open). The parity, oracle and standard-agent result files are at [emeraldant/harbor-datasets, commit `a76f6d6`](https://github.com/emeraldant/harbor-datasets/tree/a76f6d65181308e136ef7227a49bcb42ce8b60e2/adapters/mathvision). `harborframework/parity-experiments` on Hugging Face is over its limit of 1,000,000 files and rejects new files.
+Links: adapter PR [harbor-index/adapters#146](https://github.com/harbor-index/adapters/pull/146), dataset PR (added when the pull request is open), parity results PR (added when the pull request is open). The parity, oracle and standard-agent result files are at [emeraldant/harbor-datasets, commit `a316c21`](https://github.com/emeraldant/harbor-datasets/tree/a316c21d28b78b211be51e28aa3a48a91dc083d0/adapters/mathvision). `harborframework/parity-experiments` on Hugging Face is over its limit of 1,000,000 files and rejects new files.
 
 ### Verification
 
-- Oracle with Harbor 0.31.0: the rerun on the final task files is in progress. With the version before the review, all 3,040 tasks passed: 1,234 on Daytona with the dataset's own files, the others in local Docker with the verifier packages preinstalled in the image.
+- Oracle on all 3,028 tasks with Harbor 0.31.0 and the final task files: 3,028/3,028, no trial scored 0. It ran in local Docker, where one file differed: `tests/Dockerfile` started from a local image with the same pinned packages already installed, because pip cannot reach PyPI from image builds on that machine. With the dataset's own Dockerfiles, 1,234 tasks of the version before the review, including all 304 parity tasks, passed on Daytona; the Dockerfiles have not changed since. 7 trials that ended without a result were run again and passed.
 - Verifier self-check on all 3,028 tasks: the reference answer scores 1, and so does a longer response that ends in `\boxed{}` with the reference; a wrong answer scores 0. Problem 742 accepts two letters (see Notes).
 - Malformed answers (empty, unbalanced braces, `\boxed{}` with nothing in it, Python code, `1/0`, a NUL byte, a 300 KB file, no file) score 0 without a verifier error, no injected code runs, and `9^{9^{9^{9}}}` and `2^{8000000000}` score 0 through the time or memory limit. A correct answer followed by U+2028 or U+0085 scores 1.
 - Nine probe trials in Docker with an agent that writes a fixed answer to `mathvision__0004`: the reference answer scores 1, also with a UTF-8 byte-order mark or a trailing U+2028; a wrong answer, a missing file, a link to another file, a link to the grader's data and `2^{8000000000}` score 0; and a wrong answer from an agent that also wrote its own `/logs/verifier/reward.txt`, replaced `python3` and created a fake `/tests/test.sh` scores 0. A search of the agent's container found no grader, solution or task data.
@@ -185,6 +185,8 @@ Parity uses a custom agent, so the tasks were also run with a standard Harbor ag
 The 50 tasks are a random sample (seed 42) of the parity tasks, listed in `parity/standard_agent_task_names.txt`. This is one run with a different model and set-up, not a parity number.
 
 The machine that ran Harbor reaches the internet only through a proxy with its own CA, so for this run the agent's image was the pinned base image plus that CA certificate, proxy variables, Node.js, npm, curl and procps, with host networking. The verifier image had the same package versions, installed beforehand in a local base image. This run was made with Harbor 0.28.0 and with earlier versions of the instructions and the verifier; the final verifier gives all 50 answers the same score.
+
+With the task files exactly as in the dataset, `claude-code@2.1.357` installs and starts on Daytona (one trial, `mathvision__0004`). There was no model credit left for a scored run: that trial ended with an authentication error at the first model call. The files are in `standard_agent_install/` with the results.
 
 ## Notes & Caveats
 
