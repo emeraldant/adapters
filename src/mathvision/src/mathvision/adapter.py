@@ -1,7 +1,8 @@
 """Generate Harbor tasks from MATH-Vision (https://github.com/mathllm/MATH-V).
 
 MATH-Vision (MathVision) is a benchmark of 3,040 competition math problems
-that refer to a figure. Each problem becomes one Harbor task: the agent gets
+that refer to a figure. Each problem, except three that upstream's scorer can
+never mark as right, becomes one Harbor task: the agent gets
 the problem text and the image, writes its final answer to ``/app/answer.txt``,
 and the verifier scores that file with the unmodified upstream scorer.
 
@@ -53,21 +54,14 @@ LETTERS = "ABCDE"
 # Upstream's level (1 to 5) to the difficulty in task.toml.
 DIFFICULTY = {1: "easy", 2: "easy", 3: "medium", 4: "hard", 5: "hard"}
 
-# Upstream's is_equal() compares a normalised answer with the raw reference.
-# For these questions no answer, the reference included, can ever match, so
-# the verifier also normalises the reference (see tests/score_upstream.py).
-UPSTREAM_REJECTS_REFERENCE = frozenset({"691", "2804", "2866"})
+# Upstream's is_equal() compares a normalised answer with the raw reference. For
+# these questions no answer, the reference included, can ever match, so there is
+# no task for them. None is in testmini.
+UNSOLVABLE = frozenset({"691", "2804", "2866"})
 
-# References that contain a unit or the word "and". The instruction asks for the
-# answer without units, and upstream's scorer does not match "69" with
-# "69{degrees}", so these spellings of the same answer count as well.
-ALSO_ACCEPTED = {
-    "691": ["3,6"],
-    "2804": ["\\frac{90}{23}"],
-    "2947": ["69"],
-    "3007": ["8\\sqrt{3}"],
-    "3008": ["\\frac{3}{4}\\pi"],
-}
+# References that contain a unit, such as "69{degrees}". Upstream's scorer accepts
+# "69\text{ degrees}" there but not "69", so the instruction asks for the unit.
+REFERENCE_HAS_UNIT = frozenset({"2947", "3007", "3008"})
 
 _IMAGE_TAG = re.compile(r"<image\d+>")
 _OPTIONS_NOTE = "The answer options are labelled A, B, C, D and E in the image."
@@ -82,7 +76,9 @@ def options_are_in_image(options: list[str]) -> bool:
     return "".join(options) == LETTERS
 
 
-def render_instruction(question: str, options: list[str]) -> str:
+def render_instruction(
+    question: str, options: list[str], *, with_unit: bool = False
+) -> str:
     """Return ``instruction.md`` for one problem."""
     template = (TEMPLATE_DIR / "instruction.md").read_text(encoding="utf-8")
     text = question + "".join(options)
@@ -112,10 +108,16 @@ def render_instruction(question: str, options: list[str]) -> str:
         )
         options_block = f"\n\n<options>\n{block}\n</options>"
     else:
+        rules = (
+            "with the full name of its unit in `\\text{}` (such as `5\\text{ minutes}`) "
+            "and without explanation or an equals sign."
+            if with_unit
+            else "without units, explanation or an equals sign."
+        )
         answer_note = (
             "Write your final answer to the file `/app/answer.txt`. The file must "
             "contain only the answer itself: a number, a word, a letter or a LaTeX expression "
-            "such as `\\frac{1}{3}`, without units, explanation or an equals sign."
+            f"such as `\\frac{{1}}{{3}}`, {rules}"
         )
         options_block = ""
     # The question goes in last, so that text in it is never substituted.
@@ -148,7 +150,10 @@ def parse_instruction(instruction: str) -> dict:
     else:
         parts = re.split(r"(?:^|\n)\(([A-E])\) ", block)
         options = parts[2::2]
-    if render_instruction(question, options) != instruction:
+    if instruction not in (
+        render_instruction(question, options),
+        render_instruction(question, options, with_unit=True),
+    ):
         raise ValueError("instruction does not round-trip through the parser")
     return {"question": question, "options": options}
 
@@ -182,9 +187,11 @@ def fetch(name: str, data_dir: Path | None = None) -> Path:
     logger.info("Downloading %s", url)
     tmp = path.with_name(path.name + ".tmp")
     try:
-        with urllib.request.urlopen(url, timeout=120) as response:  # noqa: S310
-            with tmp.open("wb") as handle:
-                shutil.copyfileobj(response, handle)
+        with (
+            urllib.request.urlopen(url, timeout=120) as response,
+            tmp.open("wb") as handle,
+        ):
+            shutil.copyfileobj(response, handle)
         _check_digest(tmp, name)
     except BaseException:
         tmp.unlink(missing_ok=True)
@@ -228,7 +235,8 @@ class MathVisionAdapter:
             overwrite: Replace task directories that already exist.
             task_ids: Only generate these tasks (``12``, ``0012`` or
                 ``mathvision__0012``).
-            split: ``test`` for all 3,040 problems, ``testmini`` for upstream's
+            split: ``test`` for the whole test split without the three
+                questions in ``UNSOLVABLE``, ``testmini`` for upstream's
                 304-problem subset. ``parity`` is the same as ``testmini``.
             data_dir: Directory holding ``test.jsonl``, ``testmini.jsonl`` and
                 ``images.zip`` (instead of downloading them).
@@ -247,9 +255,19 @@ class MathVisionAdapter:
         self.data_dir = data_dir
 
     def _load_examples(self) -> list[dict]:
-        examples = load_split(self.split, self.data_dir)
+        examples = [
+            example
+            for example in load_split(self.split, self.data_dir)
+            if example["id"] not in UNSOLVABLE
+        ]
         if self.task_ids:
             wanted = {_normalize_task_id(value) for value in self.task_ids}
+            left_out = wanted & {task_id_for(value) for value in UNSOLVABLE}
+            if left_out:
+                raise ValueError(
+                    f"no task for {sorted(left_out)}: upstream's scorer rejects "
+                    "its own reference answer (see README.md)"
+                )
             examples = [e for e in examples if task_id_for(e["id"]) in wanted]
             missing = wanted - {task_id_for(e["id"]) for e in examples}
             if missing:
@@ -308,7 +326,14 @@ class MathVisionAdapter:
         def template(relative: str) -> str:
             return (TEMPLATE_DIR / relative).read_text(encoding="utf-8")
 
-        write("instruction.md", render_instruction(example["question"], options))
+        write(
+            "instruction.md",
+            render_instruction(
+                example["question"],
+                options,
+                with_unit=question_id in REFERENCE_HAS_UNIT,
+            ),
+        )
         write(
             "task.toml",
             template("task.toml")
@@ -326,9 +351,6 @@ class MathVisionAdapter:
                     "options": options,
                     "level": example["level"],
                     "subject": example["subject"],
-                    "upstream_rejects_reference": question_id
-                    in UPSTREAM_REJECTS_REFERENCE,
-                    "also_accepted": ALSO_ACCEPTED.get(question_id, []),
                 },
                 indent=2,
             )

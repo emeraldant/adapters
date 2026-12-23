@@ -29,11 +29,9 @@ import time
 from pathlib import Path
 
 import httpx
-
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
-
 from mathvision.adapter import parse_instruction
 
 ANSWER_PATH = "/app/answer.txt"
@@ -70,8 +68,8 @@ def post_chat_completion(url: str, headers: dict, payload: dict) -> dict:
             if last or not retryable:
                 response.raise_for_status()
                 body = response.json()
-                if "choices" not in body:
-                    raise RuntimeError(f"no choices in response: {str(body)[:500]}")
+                if not (body.get("choices") or [{}])[0].get("message"):
+                    raise RuntimeError(f"no message in response: {str(body)[:500]}")
                 return body
         time.sleep(min(0.5 * 2**attempt, 8.0))
     raise RuntimeError("unreachable")
@@ -158,7 +156,7 @@ class MathVisionLLMAgent(BaseAgent):
                 headers,
                 payload,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             # No response after the retries. Log it and re-raise below, so
             # Harbor records a trial exception instead of a wrong answer.
             error = repr(exc)

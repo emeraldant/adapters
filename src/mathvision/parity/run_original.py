@@ -24,7 +24,12 @@ Problems run in a thread pool (upstream is sequential). A request that gets no
 response is recorded with ``request_error`` and left out of the score.
 ``--retry-failed`` sends only those problems of an earlier run again, keeps its
 other responses and scores the whole run again. A response with no text (the reasoning
-used the whole token limit) is scored as wrong.
+used the whole token limit) is scored as wrong. A reply without a message (no or
+empty ``choices``) counts as no response.
+
+``evaluate.py`` runs here as released, in this process: unlike the tasks'
+verifier it calls Python's ``eval`` on text from the responses, with no time or
+memory limit. Run this script in a container or another disposable environment.
 
     git clone https://github.com/mathllm/MATH-V && \
         git -C MATH-V checkout 96ba562222af7a3206b6c3cdd0cd63df1e963971
@@ -65,7 +70,7 @@ class Transport:
         self.url = api_base.rstrip("/") + "/chat/completions"
         self.model, self.max_tokens = model, max_tokens
 
-    def post(self, url, headers, json):  # noqa: A002 - upstream passes json=
+    def post(self, url, headers, json):  # upstream passes json=
         payload = {**json, "model": self.model, "max_tokens": self.max_tokens}
         for attempt in range(MAX_RETRIES + 1):
             last = attempt == MAX_RETRIES
@@ -81,8 +86,8 @@ class Transport:
                 if last or not (code in (408, 409, 429) or code >= 500):
                     response.raise_for_status()
                     body = response.json()
-                    if "choices" not in body:
-                        raise RuntimeError(f"no choices in response: {str(body)[:500]}")
+                    if not (body.get("choices") or [{}])[0].get("message"):
+                        raise RuntimeError(f"no message in response: {str(body)[:500]}")
                     return _Body(body)
             time.sleep(min(0.5 * 2**attempt, 8.0))
         raise RuntimeError("unreachable")

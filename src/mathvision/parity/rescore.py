@@ -9,6 +9,11 @@ graded by ``tests/verify.py`` of the generated task, and the reward is compared
 with the score the upstream code gave at run time. Every saved Harbor
 ``answer.txt`` is graded again and compared with the recorded reward.
 
+Every run must have exactly one scored output for each question in
+``parity_question_ids.txt``. Missing, repeated and unexpected questions are
+listed in the report. The exit status is 1 if there are any, or if a score
+changed.
+
 Needs the packages in the tasks' ``tests/requirements.txt``.
 """
 
@@ -19,8 +24,11 @@ import json
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+QUESTION_IDS = Path(__file__).resolve().parent / "parity_question_ids.txt"
 
 
 def grade(tasks_dir: Path, question: int, answer: bytes) -> float:
@@ -51,7 +59,11 @@ def original_outputs(run: Path) -> list[tuple[int, bytes, float]]:
 
 
 def harbor_outputs(run: Path) -> list[tuple[int, bytes, float]]:
-    """Outputs of the scored trials; others are left out, as in aggregate.py."""
+    """Outputs of the scored trials.
+
+    Trials that ended without a score are left out here, as in aggregate.py. If a
+    question has no scored trial at all, the report lists it as missing.
+    """
     outputs = []
     trials = sorted(run.glob("mathvision__*/")) or sorted(run.glob("*/mathvision__*/"))
     for trial in trials:
@@ -69,19 +81,23 @@ def harbor_outputs(run: Path) -> list[tuple[int, bytes, float]]:
     return outputs
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--tasks-dir", type=Path, required=True)
     parser.add_argument("--original", nargs="*", type=Path, default=[])
     parser.add_argument("--harbor", nargs="*", type=Path, default=[])
+    parser.add_argument("--question-ids", type=Path, default=QUESTION_IDS)
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     tasks_dir = args.tasks_dir.resolve()
     for run in [*args.original, *args.harbor]:
         if not run.is_dir():
             parser.error(f"no such directory: {run}")
+    expected = {int(line) for line in args.question_ids.read_text().split()}
 
     def check(run: Path, outputs: list[tuple[int, bytes, float]]) -> dict:
+        seen = Counter(question for question, _, _ in outputs)
+        outputs = [output for output in outputs if output[0] in expected]
         with ThreadPoolExecutor(args.workers) as pool:
             rewards = list(pool.map(lambda o: grade(tasks_dir, o[0], o[1]), outputs))
         differences = [
@@ -91,6 +107,9 @@ def main() -> None:
         ]
         return {
             "run": str(run),
+            "missing": sorted(expected - set(seen)),
+            "repeated": sorted(q for q, count in seen.items() if count > 1),
+            "unexpected": sorted(set(seen) - expected),
             "outputs": len(outputs),
             "same_score": len(outputs) - len(differences),
             "differences": differences,
@@ -101,7 +120,10 @@ def main() -> None:
         "harbor_runs": [check(run, harbor_outputs(run)) for run in args.harbor],
     }
     print(json.dumps(report, indent=2))
+    problems = ("missing", "repeated", "unexpected", "differences")
+    runs = [*report["original_runs"], *report["harbor_runs"]]
+    return int(any(run[key] for run in runs for key in problems))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
