@@ -14,7 +14,8 @@ no answer in it is scored 0.
 
 A run is complete only when each expected question (the 304 ids in ``parity_question_ids.txt``)
 has exactly one scored result and nothing else is scored. The range overlap is
-only computed when every run is complete.
+only computed when every run is complete and both sides have the same number of
+runs, at least two.
 """
 
 from __future__ import annotations
@@ -123,7 +124,9 @@ def main() -> None:
         report["ranges_overlap"] = (
             max(original["runs"]) >= min(harbor["runs"])
             and max(harbor["runs"]) >= min(original["runs"])
-            if original["complete"] and harbor["complete"]
+            if original["complete"]
+            and harbor["complete"]
+            and len(original["runs"]) == len(harbor["runs"]) >= 2
             else None
         )
     print(json.dumps(report, indent=2, ensure_ascii=False))
