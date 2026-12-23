@@ -165,7 +165,7 @@ python src/mathvision/parity/rescore.py --tasks-dir datasets/mathvision-testmini
     --original out/run1 out/run2 out/run3 --harbor jobs/<job1> jobs/<job2> jobs/<job3>
 ```
 
-Links: adapter PR (added when the pull request is open), dataset PR (added when the pull request is open). The parity, oracle and standard-agent result files are at [emeraldant/harbor-datasets, branch `parity-results`](https://github.com/emeraldant/harbor-datasets/tree/parity-results/adapters/mathvision), because `harborframework/parity-experiments` on Hugging Face currently rejects every push (the repository is over the 1,000,000-file limit).
+Links: adapter PR [harbor-index/adapters#146](https://github.com/harbor-index/adapters/pull/146), dataset PR (added when the pull request is open). The parity, oracle and standard-agent result files are at [emeraldant/harbor-datasets, branch `parity-results`](https://github.com/emeraldant/harbor-datasets/tree/parity-results/adapters/mathvision), because `harborframework/parity-experiments` on Hugging Face currently rejects every push (the repository is over the 1,000,000-file limit).
 
 ### Verification
 

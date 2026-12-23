@@ -9,7 +9,9 @@
     "number_of_runs": 3,
     "notes": "Parity uses upstream's testmini split: 304 of 3,040 problems (parity/parity_question_ids.txt). MATH-Vision has no agent harness, so parity compares one chat completion per problem on both sides. Original: parity/run_original.py imports the unedited models/GPT4V.py (request) and evaluation/evaluate.py (scoring) at commit 96ba562222af7a3206b6c3cdd0cd63df1e963971. Harbor: mathvision-llm sends the same request. Both sides: the model ID above through OpenRouter, max_tokens 4096, no other sampling parameter; the endpoint reports the model without its date. The provider was not pinned. All 1,824 requests were served by one provider (Claude Platform on AWS). Order: 8 problems per side, one full run per side, then runs 2 and 3, alternating. An earlier set of six runs, made in the wrong order and before small verifier fixes, is replaced by this one: original 74.89 ± 0.29, Harbor 73.90 ± 0.72 (see README, Notes & Caveats). In the Harbor runs the verifier image came from a local base image with the same pinned packages; all other task files were the dataset's. ± is sample SEM. parity_pr is empty because harborframework/parity-experiments rejects every push (over its file limit); result files: https://github.com/emeraldant/harbor-datasets/tree/parity-results/adapters/mathvision.",
     "original_parity_repo": "https://github.com/mathllm/MATH-V/tree/96ba562222af7a3206b6c3cdd0cd63df1e963971",
-    "adapter_pr": [],
+    "adapter_pr": [
+      "https://github.com/harbor-index/adapters/pull/146"
+    ],
     "dataset_pr": [],
     "parity_pr": [],
     "metrics": [
