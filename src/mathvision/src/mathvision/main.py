@@ -39,8 +39,8 @@ def main() -> None:
         "--split",
         choices=("test", "testmini", "parity"),
         default="test",
-        help="test: the whole test split (3,037 tasks; three questions that cannot "
-        "be solved under upstream's scorer are left out); testmini: upstream's "
+        help="test: the whole test split (3,028 tasks; twelve problems where a "
+        "correct answer would score 0 are left out); testmini: upstream's "
         "304-problem subset, used for parity; parity: the same as testmini",
     )
     parser.add_argument(

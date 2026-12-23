@@ -1,10 +1,10 @@
 """Generate Harbor tasks from MATH-Vision (https://github.com/mathllm/MATH-V).
 
 MATH-Vision (MathVision) is a benchmark of 3,040 competition math problems
-that refer to a figure. Each problem, except three that upstream's scorer can
-never mark as right, becomes one Harbor task: the agent gets
-the problem text and the image, writes its final answer to ``/app/answer.txt``,
-and the verifier scores that file with the unmodified upstream scorer.
+that refer to a figure. Each problem, except the twelve in ``LEFT_OUT``, becomes
+one Harbor task: the agent gets the problem text and the image, writes its final
+answer to ``/app/answer.txt``, and the verifier scores that file with the
+unmodified upstream scorer.
 
 The question files come from the upstream repository at a pinned commit and the
 images from the Hugging Face dataset ``MathLLMs/MathVision`` at a pinned
@@ -54,10 +54,25 @@ LETTERS = "ABCDE"
 # Upstream's level (1 to 5) to the difficulty in task.toml.
 DIFFICULTY = {1: "easy", 2: "easy", 3: "medium", 4: "hard", 5: "hard"}
 
-# Upstream's is_equal() compares a normalised answer with the raw reference. For
-# these questions no answer, the reference included, can ever match, so there is
-# no task for them. None is in testmini.
-UNSOLVABLE = frozenset({"691", "2804", "2866"})
+# Problems without a task, because a correct answer would score 0. None is in
+# testmini. README.md has the details for each.
+_REJECTED = "upstream's scorer rejects its own reference answer"
+_WRONG_KEY = "the reference answer is wrong"
+_NO_CHOICES = "the question needs answer choices that the data does not have"
+LEFT_OUT = {
+    "691": _REJECTED,
+    "2804": _REJECTED,
+    "2866": _REJECTED,
+    "1342": _WRONG_KEY,
+    "1577": _WRONG_KEY,
+    "720": _NO_CHOICES,
+    "780": _NO_CHOICES,
+    "1294": _NO_CHOICES,
+    "2424": _NO_CHOICES,
+    "2455": _NO_CHOICES,
+    "2563": _NO_CHOICES,
+    "2622": _NO_CHOICES,
+}
 
 # References that contain a unit, such as "69{degrees}". Upstream's scorer accepts
 # "69\text{ degrees}" there but not "69", so the instruction asks for the unit.
@@ -65,6 +80,14 @@ REFERENCE_HAS_UNIT = frozenset({"2947", "3007", "3008"})
 
 _IMAGE_TAG = re.compile(r"<image\d+>")
 _OPTIONS_NOTE = "The answer options are labelled A, B, C, D and E in the image."
+# The two problems whose image does not show the letters.
+OPTIONS_NOTES = {
+    "2497": "The answer options are the rectangles A, B, C, D and E named in the question.",
+    "2697": (
+        "The answer options are the five figures at `<image2>`. They have no letters "
+        "in the image: from left to right they are A, B, C, D and E."
+    ),
+}
 
 
 def task_id_for(question_id: str) -> str:
@@ -77,7 +100,11 @@ def options_are_in_image(options: list[str]) -> bool:
 
 
 def render_instruction(
-    question: str, options: list[str], *, with_unit: bool = False
+    question: str,
+    options: list[str],
+    *,
+    with_unit: bool = False,
+    options_note: str = _OPTIONS_NOTE,
 ) -> str:
     """Return ``instruction.md`` for one problem."""
     template = (TEMPLATE_DIR / "instruction.md").read_text(encoding="utf-8")
@@ -100,7 +127,7 @@ def render_instruction(
             "nothing else."
         )
         block = (
-            _OPTIONS_NOTE
+            options_note
             if options_are_in_image(options)
             else "\n".join(
                 f"({LETTERS[index]}) {option}" for index, option in enumerate(options)
@@ -117,7 +144,8 @@ def render_instruction(
         answer_note = (
             "Write your final answer to the file `/app/answer.txt`. The file must "
             "contain only the answer itself: a number, a word, a letter or a LaTeX expression "
-            f"such as `\\frac{{1}}{{3}}`, {rules}"
+            f"such as `\\frac{{1}}{{3}}`, {rules} Write numbers as plain digits, "
+            "without thousands separators."
         )
         options_block = ""
     # The question goes in last, so that text in it is never substituted.
@@ -143,15 +171,16 @@ def parse_instruction(instruction: str) -> dict:
     if match is None:
         raise ValueError("not a MATH-Vision task instruction")
     question, block = match.groups()
+    note = _OPTIONS_NOTE
     if block is None:
         options = []
-    elif block == _OPTIONS_NOTE:
-        options = list(LETTERS)
+    elif block in (_OPTIONS_NOTE, *OPTIONS_NOTES.values()):
+        options, note = list(LETTERS), block
     else:
         parts = re.split(r"(?:^|\n)\(([A-E])\) ", block)
         options = parts[2::2]
     if instruction not in (
-        render_instruction(question, options),
+        render_instruction(question, options, options_note=note),
         render_instruction(question, options, with_unit=True),
     ):
         raise ValueError("instruction does not round-trip through the parser")
@@ -235,8 +264,8 @@ class MathVisionAdapter:
             overwrite: Replace task directories that already exist.
             task_ids: Only generate these tasks (``12``, ``0012`` or
                 ``mathvision__0012``).
-            split: ``test`` for the whole test split without the three
-                questions in ``UNSOLVABLE``, ``testmini`` for upstream's
+            split: ``test`` for the whole test split without the twelve
+                problems in ``LEFT_OUT``, ``testmini`` for upstream's
                 304-problem subset. ``parity`` is the same as ``testmini``.
             data_dir: Directory holding ``test.jsonl``, ``testmini.jsonl`` and
                 ``images.zip`` (instead of downloading them).
@@ -258,16 +287,17 @@ class MathVisionAdapter:
         examples = [
             example
             for example in load_split(self.split, self.data_dir)
-            if example["id"] not in UNSOLVABLE
+            if example["id"] not in LEFT_OUT
         ]
         if self.task_ids:
             wanted = {_normalize_task_id(value) for value in self.task_ids}
-            left_out = wanted & {task_id_for(value) for value in UNSOLVABLE}
+            left_out = {
+                task_id_for(value): reason
+                for value, reason in LEFT_OUT.items()
+                if task_id_for(value) in wanted
+            }
             if left_out:
-                raise ValueError(
-                    f"no task for {sorted(left_out)}: upstream's scorer rejects "
-                    "its own reference answer (see README.md)"
-                )
+                raise ValueError(f"left out, see README.md: {left_out}")
             examples = [e for e in examples if task_id_for(e["id"]) in wanted]
             missing = wanted - {task_id_for(e["id"]) for e in examples}
             if missing:
@@ -332,6 +362,7 @@ class MathVisionAdapter:
                 example["question"],
                 options,
                 with_unit=question_id in REFERENCE_HAS_UNIT,
+                options_note=OPTIONS_NOTES.get(question_id, _OPTIONS_NOTE),
             ),
         )
         write(
